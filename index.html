@@ -149,6 +149,33 @@ main { flex: 1; min-height: 0; position: relative; padding-block: 12px 8px; }
 }
 
 footer.pages { padding-block: 0 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+/* teacher's own notebook: page overview and table of contents */
+.pv { position: fixed; inset: 0; z-index: 60; background: rgba(20,30,40,.45); display: flex; align-items: stretch; justify-content: center; padding: 16px; }
+.pv-box { background: var(--bar); border-radius: 14px; width: min(1100px, 100%); display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 10px 40px rgba(0,0,0,.25); }
+.pv-head { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.pv-head b { font-size: 17px; } .pv-head .small { flex: 1; }
+.pv-toc { padding: 10px 16px; border-bottom: 1px solid var(--line); display: grid; gap: 8px; max-height: 34vh; overflow: auto; }
+.pv-toc-head { display: flex; align-items: center; justify-content: space-between; }
+.pv-fold { border: 0; background: none; font-weight: 700; font-size: 16px; padding: 6px 4px; display: flex; align-items: center; gap: 6px; }
+.pv-fold .arr { display: inline-block; width: 1em; }
+.pv-toc.folded .pv-marks, .pv-toc.folded #pv-empty { display: none; }
+.pv-form { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.pv-marks { display: grid; gap: 4px; }
+.pv-mark { display: flex; align-items: center; gap: 6px; }
+.pv-mark .go { flex: 1; display: flex; gap: 10px; align-items: center; text-align: left; background: #fff6d6; border: 1px solid #f0d48a; }
+.pv-mark .go b { flex: 1; } .pv-mark .go .small { white-space: nowrap; }
+.pv-mark .go.here { box-shadow: 0 0 0 2px var(--accent); }
+.pv-grid { flex: 1; overflow: auto; padding: 14px 16px 24px; display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 14px; align-content: start; touch-action: none; }
+.pv-tile { position: relative; display: grid; gap: 4px; justify-items: center; user-select: none; -webkit-user-select: none; cursor: pointer; }
+.pv-tile canvas { width: 100%; aspect-ratio: 3 / 4; border-radius: 6px; border: 1px solid var(--line); background: #fffdf7; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.pv-tile.here canvas { box-shadow: 0 0 0 3px var(--accent); }
+.pv-tile .num { font-size: 13px; font-variant-numeric: tabular-nums; }
+.pv-tile .rib { position: absolute; top: 6px; left: -4px; max-width: calc(100% - 4px); background: #f2b400; color: #3a2a00; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 1px 2px rgba(0,0,0,.2); }
+.pv-tile.lift { opacity: .35; }
+.pv-tile.drop-before::before, .pv-tile.drop-after::after { content: ''; position: absolute; top: 0; bottom: 22px; width: 4px; border-radius: 2px; background: var(--accent); }
+.pv-tile.drop-before::before { left: -9px; } .pv-tile.drop-after::after { right: -9px; }
+.pv-ghost { position: fixed; z-index: 70; pointer-events: none; width: 110px; opacity: .9; transform: rotate(-3deg); box-shadow: 0 8px 24px rgba(0,0,0,.3); border-radius: 6px; }
+.toc-btn { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pageno { font-variant-numeric: tabular-nums; min-width: 72px; text-align: center; font-size: 14px; }
 button.pageno { background: transparent; border: 1px dashed var(--line); box-shadow: none; }
 .save { margin-left: auto; font-size: 13px; color: var(--muted); }
@@ -628,11 +655,30 @@ button.danger { background: var(--danger); border-color: var(--danger); color: #
     </div>
   </main>
 
+  <!-- teacher's own notebook: every page small, the table of contents, drag to reorder -->
+  <div class="pv" id="pv" hidden>
+    <div class="pv-box" role="dialog" aria-label="쪽 한눈에 보기">
+      <div class="pv-head"><b>쪽 한눈에 보기</b><span class="small" id="pv-hint">누르면 그 쪽으로 가요. 꾹 누른 채 끌면 순서가 바뀌어요.</span><button id="pv-close" class="primary">닫기</button></div>
+      <div class="pv-toc">
+        <div class="pv-toc-head"><button type="button" id="pv-fold" class="pv-fold" aria-expanded="true"><span class="arr">▾</span> 📑 목차 <span class="small" id="pv-count"></span></button><button id="pv-add">+ 목차에 넣기</button></div>
+        <form id="pv-form" class="pv-form" hidden>
+          <input type="number" id="pv-page" min="1" inputmode="numeric" aria-label="쪽" style="width:70px"><span class="small">쪽</span>
+          <input type="text" id="pv-name" maxlength="30" placeholder="이름 (예: 1단원 분수)" aria-label="목차 이름" style="flex:1 1 160px">
+          <button type="submit" class="primary" id="pv-save">넣기</button><button type="button" id="pv-cancel">취소</button>
+        </form>
+        <div id="pv-marks" class="pv-marks"></div>
+        <p class="small" id="pv-empty">아직 목차가 없어요. 단원이나 주제가 시작되는 쪽을 넣어 두면 바로 갈 수 있어요.</p>
+      </div>
+      <div class="pv-grid" id="pv-grid"></div>
+    </div>
+  </div>
+
   <footer class="pages gutter">
     <button id="prev">◀ 앞 쪽</button>
     <button class="pageno" id="pageno" title="눌러서 쪽 번호로 이동">1 / 1쪽</button>
     <form id="goto-form" class="row" hidden><input type="number" id="goto-input" min="1" inputmode="numeric" aria-label="이동할 쪽" style="width:70px"><button type="submit" class="primary">이동</button></form>
     <button id="next">다음 쪽 ▶</button>
+    <button id="toc-btn" class="toc-btn" hidden>📑 목차</button>
     <button id="add-page">+ 새 페이지</button>
     <button id="chat-open">대화<span class="badge" id="chat-badge" hidden>0</span></button>
     <span class="save" id="save" aria-live="polite">저장됨</span>
@@ -647,7 +693,7 @@ button.danger { background: var(--danger); border-color: var(--danger); color: #
 <div id="busy" hidden><div class="busy-box"><div class="spinner"></div><b id="busy-text">잠시만 기다려 주세요…</b><span class="small">끝날 때까지 공책을 넘기거나 나가지 말아 주세요.</span></div></div>
 <div id="toast" role="status" hidden></div>
 
-<script src="config.js?v=73"></script>
-<script type="module" src="app.js?v=73"></script>
+<script src="config.js?v=74"></script>
+<script type="module" src="app.js?v=74"></script>
 </body>
 </html>

@@ -1091,7 +1091,9 @@ async function openStudentNotebook(n) {
   for (const p of list) p._nb = n.id;
   pages = list;
   resize();
-  showPage(pages.length - 1);
+  // the teacher's own notebook opens where it was left; a student's at its newest page
+  const lastAt = ownBook && n.lastPg ? pages.findIndex(p => p.id === n.lastPg) : -1;
+  showPage(lastAt >= 0 ? lastAt : pages.length - 1);
   setSave('저장됨');
   refreshTrash();
 }
@@ -1246,7 +1248,8 @@ function setEditorChrome() {
   if (STAMPS[tool]) setTool('pen');
   $('bg-btn').hidden = t;
   // the teacher's own notebooks: pages can be put in another order (students' pages: under "쪽 설정")
-  $('own-move').hidden = $('own-export').hidden = !(ownBook && !t);
+  $('own-move').hidden = $('own-export').hidden = $('toc-btn').hidden = !(ownBook && !t);
+  $('pageno').title = ownBook && !t ? '눌러서 모든 쪽 한눈에 보기' : '눌러서 쪽 번호로 이동';
   $('chat').hidden = true;
   $('chat-title').textContent = t ? '학생과 이야기' : '선생님과 이야기';
   hint.textContent = '오늘 배운 내용을 써 보세요.';
@@ -1276,6 +1279,7 @@ function showPage(i) {
     strokes = pg._dec; ready = true;
     hint.hidden = strokes.length > 0 || !!pg.bg;
     touchStudent({ current: { nb: nb.id, nbName: nb.name, pg: pg.id, n: pg.n }, updated: Date.now() });
+    if (ownBook) { rememberPage(nb, pg); renderTocBtn(); }
     if (!ownBook) { markNoticeSeen(nb.id, pg.id); setTimeout(checkNotices, 0); }
     let first = true, lastUpdated = null;
     fbSince = pg.fbSeenFor || 0; fbSealAt = 0;
@@ -1371,6 +1375,7 @@ $('add-page').addEventListener('click', () => {
 // tap the page number to type a page and go straight there
 $('pageno').addEventListener('click', () => {
   if (!pages.length) return;
+  if (ownBook && mode === 'student') { openOverview(false); return; }
   $('pageno').hidden = true; $('goto-form').hidden = false;
   const i = $('goto-input'); i.max = pages.length; i.value = ''; i.placeholder = String(pi + 1); i.focus();
 });
@@ -1384,6 +1389,192 @@ $('goto-form').addEventListener('submit', e => {
   if (n - 1 !== pi) { flushSave(); showPage(n - 1); }
 });
 $('goto-input').addEventListener('blur', () => setTimeout(() => { if (!$('goto-form').contains(document.activeElement)) closeGoto(); }, 150));
+/* ---------- teacher's own notebook: last page, table of contents, every page at a glance ---------- */
+let lastPgTimer = null;
+function rememberPage(book, pg) {
+  if (book.lastPg === pg.id) return;
+  book.lastPg = pg.id;
+  clearTimeout(lastPgTimer);
+  lastPgTimer = setTimeout(() => { R.books.doc(book.id).update({ lastPg: book.lastPg }).catch(() => {}); }, 1500);
+}
+// the table of contents: [{ pg: page id, name }], kept on the notebook; shown in page order
+const marksOf = book => (Array.isArray(book && book.marks) ? book.marks : []).filter(m => pages.some(p => p.id === m.pg))
+  .map(m => ({ ...m, i: pages.findIndex(p => p.id === m.pg) })).sort((a, b) => a.i - b.i);
+function saveMarks(book, marks) {
+  book.marks = marks.map(({ pg, name }) => ({ pg, name }));
+  R.books.doc(book.id).update({ marks: book.marks }).catch(err => toast('목차를 저장하지 못했어요. ' + errText(err)));
+}
+// the section this page belongs to: the nearest entry at or before it
+function sectionOf(i) { let s = null; for (const m of marksOf(nb)) if (m.i <= i) s = m; return s; }
+function renderTocBtn() {
+  const b = $('toc-btn'); if (b.hidden || !nb) return;
+  const s = sectionOf(pi);
+  b.textContent = s ? `📑 ${s.name}` : '📑 목차';
+  b.title = s ? `지금 "${s.name}" 부분이에요. 눌러서 목차 보기` : '목차 보기';
+}
+$('toc-btn').addEventListener('click', () => openOverview(true));
+function setTocOpen(open) {
+  document.querySelector('.pv-toc').classList.toggle('folded', !open);
+  $('pv-fold').setAttribute('aria-expanded', String(open));
+  $('pv-fold').querySelector('.arr').textContent = open ? '▾' : '▸';
+}
+$('pv-fold').addEventListener('click', () => setTocOpen($('pv-fold').getAttribute('aria-expanded') !== 'true'));
+// from the 📑 button the table of contents opens unfolded; from the page number, folded
+function openOverview(tocOpen) {
+  if (!nb || !pages.length) return;
+  flushSave();
+  $('pv').hidden = false; $('pv-form').hidden = true; setTocOpen(!!tocOpen);
+  renderMarks(); renderGrid();
+}
+function closeOverview() { $('pv').hidden = true; pvDrag = null; document.querySelector('.pv-ghost')?.remove(); }
+$('pv-close').addEventListener('click', closeOverview);
+$('pv').addEventListener('click', e => { if (e.target === $('pv')) closeOverview(); });
+function goPage(i) { closeOverview(); if (i !== pi) { flushSave(); showPage(i); } }
+function renderMarks() {
+  const box = $('pv-marks'); box.textContent = '';
+  const list = marksOf(nb), here = sectionOf(pi);
+  $('pv-empty').hidden = list.length > 0;
+  $('pv-count').textContent = list.length ? `${list.length}개` : '';
+  for (const m of list) {
+    const row = document.createElement('div'); row.className = 'pv-mark';
+    const go = document.createElement('button'); go.className = 'go' + (here && here.pg === m.pg ? ' here' : '');
+    const nm = document.createElement('b'); nm.textContent = m.name;
+    const at = document.createElement('span'); at.className = 'small'; at.textContent = `${m.i + 1}쪽`;
+    go.append(nm, at); go.addEventListener('click', () => goPage(m.i));
+    const ed = document.createElement('button'); ed.textContent = '고치기';
+    ed.addEventListener('click', () => openMarkForm(m));
+    const del = document.createElement('button'); del.textContent = '빼기';
+    del.addEventListener('click', () => {
+      if (del.dataset.armed !== '1') { holdSize(del); del.dataset.armed = '1'; del.textContent = '한 번 더!'; del.classList.add('danger'); setTimeout(() => { del.dataset.armed = ''; del.textContent = '빼기'; del.classList.remove('danger'); }, 3000); return; }
+      saveMarks(nb, marksOf(nb).filter(x => x.pg !== m.pg)); renderMarks(); renderGrid(); renderTocBtn();
+    });
+    row.append(go, ed, del); box.append(row);
+  }
+}
+let markEditing = null;
+function openMarkForm(m) {
+  markEditing = m || null; setTocOpen(true);
+  $('pv-form').hidden = false;
+  $('pv-page').max = pages.length; $('pv-page').value = m ? m.i + 1 : pi + 1;
+  $('pv-name').value = m ? m.name : '';
+  $('pv-save').textContent = m ? '저장' : '넣기';
+  $('pv-name').focus();
+}
+$('pv-add').addEventListener('click', () => openMarkForm(null));
+$('pv-cancel').addEventListener('click', () => { $('pv-form').hidden = true; markEditing = null; });
+$('pv-form').addEventListener('submit', e => {
+  e.preventDefault();
+  const n = parseInt($('pv-page').value, 10), name = $('pv-name').value.trim();
+  if (!n || n < 1 || n > pages.length) { toast(`1쪽부터 ${pages.length}쪽까지 있어요`); return; }
+  if (!name) { toast('목차 이름을 써 주세요'); $('pv-name').focus(); return; }
+  const pg = pages[n - 1].id;
+  let list = marksOf(nb).filter(x => !(markEditing && x.pg === markEditing.pg) && x.pg !== pg);
+  list.push({ pg, name });
+  saveMarks(nb, list);
+  $('pv-form').hidden = true; markEditing = null;
+  renderMarks(); renderGrid(); renderTocBtn();
+});
+// small pictures of every page
+const pvJobs = [];
+function renderGrid() {
+  const grid = $('pv-grid'); grid.textContent = '';
+  const names = new Map(marksOf(nb).map(m => [m.pg, m.name]));
+  pages.forEach((pg, i) => {
+    const t = document.createElement('div'); t.className = 'pv-tile' + (i === pi ? ' here' : ''); t.dataset.i = i;
+    const cv = document.createElement('canvas'); cv.width = 180; cv.height = 240;
+    const num = document.createElement('span'); num.className = 'num'; num.textContent = `${i + 1}쪽`;
+    t.append(cv, num);
+    if (names.has(pg.id)) { const r = document.createElement('span'); r.className = 'rib'; r.textContent = names.get(pg.id); t.append(r); }
+    grid.append(t);
+  });
+  // drawn a few at a time, so a long notebook opens at once
+  const tiles = [...grid.children]; let k = 0;
+  const step = () => { if ($('pv').hidden) return; const end = Math.min(tiles.length, k + 6); for (; k < end; k++) paintPageThumb(tiles[k].querySelector('canvas'), pages[+tiles[k].dataset.i]); if (k < tiles.length) setTimeout(step, 16); };
+  step();
+  const here = tiles[pi]; if (here) setTimeout(() => here.scrollIntoView({ block: 'center' }), 0);
+}
+function paintPageThumb(cv, pg) {
+  if (!pg) return;
+  const W = cv.width, H = cv.height, k = W / PAGE_W, g = cv.getContext('2d');
+  g.fillStyle = '#fffdf7'; g.fillRect(0, 0, W, H);
+  const paper = () => {
+    if (pg.bg) return;
+    if (pg.paper === 'lined') { g.fillStyle = '#b9d3ea'; for (let y = 23 * k; y < H; y += 48 * k) g.fillRect(0, Math.round(y), W, 1); g.fillStyle = '#f0a6a6'; g.fillRect(Math.round(63 * k), 0, 1, H); }
+    else if (pg.paper === 'grid') { g.fillStyle = '#d3e3f1'; for (let y = 47 * k; y < H; y += 48 * k) g.fillRect(0, Math.round(y), W, 1); for (let x = 47 * k; x < W; x += 48 * k) g.fillRect(Math.round(x), 0, 1, H); }
+  };
+  paper();
+  const ink = pg === pages[pi] ? strokes : (pg._dec || (pg._dec = (pg.strokes || []).map(decode)));
+  const L = document.createElement('canvas'); L.width = W; L.height = H;
+  const lg = L.getContext('2d');
+  for (const s of ink) drawStrokeIn(lg, s, k);
+  g.drawImage(L, 0, 0);
+  if (pg.bg) fetchBg(pg).then(got => got && loadImg(got.data)).then(img => {
+    if (!img || !cv.isConnected) return;
+    const f = Math.min(PAGE_W / img.naturalWidth, PAGE_H / img.naturalHeight), dw = img.naturalWidth * f * k, dh = img.naturalHeight * f * k;
+    g.fillStyle = '#fffdf7'; g.fillRect(0, 0, W, H); g.drawImage(img, (W - dw) / 2, 0, dw, dh); g.drawImage(L, 0, 0);
+  }).catch(() => {});
+}
+// drag a page to another place: hold it still a moment, then move (moving at once scrolls the list)
+let pvDrag = null;
+$('pv-grid').addEventListener('pointerdown', e => {
+  const t = e.target.closest('.pv-tile'); if (!t) return;
+  const grid = $('pv-grid');
+  pvDrag = { t, from: +t.dataset.i, x: e.clientX, y: e.clientY, lastY: e.clientY, id: e.pointerId, on: false, moved: false, to: null,
+    timer: e.pointerType === 'mouse' ? null : setTimeout(() => { if (pvDrag && !pvDrag.moved) startDrag(); }, 350) };
+  grid.setPointerCapture(e.pointerId);
+});
+function startDrag() {
+  const d = pvDrag; d.on = true; d.t.classList.add('lift');
+  const gh = d.t.querySelector('canvas').cloneNode(); gh.className = 'pv-ghost';
+  gh.getContext('2d').drawImage(d.t.querySelector('canvas'), 0, 0);
+  document.body.append(gh); d.ghost = gh; moveGhost(d.x, d.y);
+}
+function moveGhost(x, y) { if (pvDrag && pvDrag.ghost) { pvDrag.ghost.style.left = (x - 55) + 'px'; pvDrag.ghost.style.top = (y - 70) + 'px'; } }
+function clearDrop() { document.querySelectorAll('.pv-tile.drop-before, .pv-tile.drop-after').forEach(x => x.classList.remove('drop-before', 'drop-after')); }
+$('pv-grid').addEventListener('pointermove', e => {
+  const d = pvDrag; if (!d || e.pointerId !== d.id) return;
+  const grid = $('pv-grid');
+  if (!d.on) {
+    if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8) {
+      d.moved = true; clearTimeout(d.timer);
+      if (e.pointerType === 'mouse') { startDrag(); }
+    }
+    if (d.moved && !d.on) { grid.scrollTop -= e.clientY - d.lastY; d.lastY = e.clientY; return; }
+    if (!d.on) return;
+  }
+  moveGhost(e.clientX, e.clientY);
+  const r = grid.getBoundingClientRect();
+  if (e.clientY < r.top + 50) grid.scrollTop -= 14; else if (e.clientY > r.bottom - 50) grid.scrollTop += 14;
+  clearDrop(); d.to = null;
+  const over = document.elementFromPoint(e.clientX, e.clientY)?.closest('.pv-tile');
+  if (!over || over === d.t) return;
+  const b = over.getBoundingClientRect(), after = e.clientX > b.left + b.width / 2;
+  over.classList.add(after ? 'drop-after' : 'drop-before');
+  const oi = +over.dataset.i; d.to = after ? oi + 1 : oi;
+});
+function endDrag(e, cancel) {
+  const d = pvDrag; if (!d || (e && e.pointerId !== d.id)) return;
+  clearTimeout(d.timer); pvDrag = null; clearDrop(); d.ghost?.remove(); d.t.classList.remove('lift');
+  if (!d.on) { if (!d.moved && !cancel) goPage(d.from); return; }
+  if (cancel || d.to === null) return;
+  let to = d.to > d.from ? d.to - 1 : d.to;
+  if (to === d.from) return;
+  reorderPages(d.from, to);
+}
+$('pv-grid').addEventListener('pointerup', e => endDrag(e, false));
+$('pv-grid').addEventListener('pointercancel', e => endDrag(e, true));
+function reorderPages(from, to) {
+  flushSave();
+  const cur = pages[pi], [moved] = pages.splice(from, 1);
+  pages.splice(to, 0, moved);
+  const book = nb, refs = R;
+  pages.forEach((p, i) => { if (p.n !== i + 1) { p.n = i + 1; refs.page(book.id, p.id).update({ n: p.n }).catch(err => toast('순서를 저장하지 못했어요. ' + errText(err))); } });
+  pi = pages.indexOf(cur);
+  $('pageno').textContent = `${pi + 1} / ${pages.length}쪽`;
+  $('prev').disabled = pi === 0; $('next').disabled = pi === pages.length - 1;
+  toast(`${from + 1}쪽을 ${to + 1}쪽 자리로 옮겼어요`);
+  renderMarks(); renderGrid(); renderTocBtn();
+}
 // teacher: move the page on screen one place earlier or later
 function movePage(dir) {
   const j = pi + dir;
@@ -1398,6 +1589,7 @@ function movePage(dir) {
   $('pageno').textContent = `${pi + 1} / ${pages.length}쪽`;
   $('prev').disabled = pi === 0; $('next').disabled = pi === pages.length - 1;
   toast(`이 쪽을 ${pi + 1}쪽으로 옮겼어요`);
+  if (ownBook) renderTocBtn();
 }
 // teacher bar: "공책 설정", "쪽 설정" and "내보내기" each open their own small row of buttons
 function closeTMenus(except) {
