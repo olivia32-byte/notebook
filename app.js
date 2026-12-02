@@ -1245,6 +1245,8 @@ function setEditorChrome() {
   $('tool-heart').hidden = $('tool-star').hidden = t; $('tool-thumb').hidden = !t;
   if (STAMPS[tool]) setTool('pen');
   $('bg-btn').hidden = t;
+  // the teacher's own notebooks: pages can be put in another order (students' pages: under "쪽 설정")
+  $('own-move').hidden = !(ownBook && !t);
   $('chat').hidden = true;
   $('chat-title').textContent = t ? '학생과 이야기' : '선생님과 이야기';
   hint.textContent = '오늘 배운 내용을 써 보세요.';
@@ -1408,6 +1410,8 @@ document.querySelectorAll('.t-menu-btn').forEach(b => b.addEventListener('click'
 }));
 $('t-move-prev').addEventListener('click', () => movePage(-1));
 $('t-move-next').addEventListener('click', () => movePage(1));
+$('own-move-prev').addEventListener('click', () => movePage(-1));
+$('own-move-next').addEventListener('click', () => movePage(1));
 // teacher: put another notebook of the same student after this one (its pages, pictures, red pen and chat
 // all move); the emptied notebook goes to the deleted notebooks for 30 days
 $('t-merge').addEventListener('click', () => {
