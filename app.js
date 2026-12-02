@@ -1246,7 +1246,7 @@ function setEditorChrome() {
   if (STAMPS[tool]) setTool('pen');
   $('bg-btn').hidden = t;
   // the teacher's own notebooks: pages can be put in another order (students' pages: under "쪽 설정")
-  $('own-move').hidden = !(ownBook && !t);
+  $('own-move').hidden = $('own-export').hidden = !(ownBook && !t);
   $('chat').hidden = true;
   $('chat-title').textContent = t ? '학생과 이야기' : '선생님과 이야기';
   hint.textContent = '오늘 배운 내용을 써 보세요.';
@@ -1890,9 +1890,11 @@ async function renderExport(pg, book, refs) {
   const isOpen = nb === book && pages[pi] === pg;
   let studentRaw = pg.strokes || [], fb = {};
   try { const d = await refs.page(book.id, pg.id).get(); if (d.exists) studentRaw = d.data().strokes || []; } catch (e) { /* keep what we have */ }
-  const studentInk = isOpen && base.length ? base : studentRaw.map(decode);
+  let studentInk = isOpen && base.length ? base : studentRaw.map(decode);
   let teacherInk, sealText;
-  if (isOpen) { teacherInk = strokes; sealText = seal; }
+  // the teacher's own notebook: what is on screen is the page itself (unsaved lines included, erased ones gone)
+  if (isOpen && mode === 'student') { studentInk = strokes; teacherInk = []; sealText = ''; }
+  else if (isOpen) { teacherInk = strokes; sealText = seal; }
   else {
     try { const d = await refs.fb(book.id, pg.id).get(); if (d.exists) fb = d.data(); } catch (e) { /* no feedback */ }
     teacherInk = (fb.strokes || []).map(decode); sealText = fb.seal || '';
@@ -1948,7 +1950,7 @@ function saveFile(blob, name) {
 }
 const safeName = s => String(s || '').replace(/[\\/:*?"<>|]+/g, ' ').trim();
 function exportBase(book) {
-  const st = tStudent;
+  const st = mode === 'teacher' ? tStudent : null;
   return safeName(`${st ? st.num + '번 ' + (st.name || '') : ''} ${book.name}`).replace(/\s+/g, '_');
 }
 // a small PDF writer: one JPEG picture per page, A4 width
@@ -2009,6 +2011,8 @@ async function exportPdf() {
 }
 $('ex-png').addEventListener('click', exportPage);
 $('ex-pdf').addEventListener('click', exportPdf);
+$('own-ex-png').addEventListener('click', exportPage);
+$('own-ex-pdf').addEventListener('click', exportPdf);
 
 /* ---------- bring back a notebook deleted within the last hour ---------- */
 // Firestore keeps every earlier version of the data readable for one hour. The REST interface can read

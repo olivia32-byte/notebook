@@ -539,6 +539,7 @@ button.danger { background: var(--danger); border-color: var(--danger); color: #
       <span id="del-page-home"><button id="del-page">이 쪽 지우기</button>
       <button id="trash-btn" hidden>지운 쪽</button></span>
       <span id="own-move" class="row" style="gap:4px" hidden><span class="small">쪽 순서</span><button id="own-move-prev">◀ 앞으로</button><button id="own-move-next">뒤로 ▶</button></span>
+      <span id="own-export" class="row" style="gap:4px" hidden><span class="small">내보내기</span><button id="own-ex-png">이 쪽 사진</button><button id="own-ex-pdf">공책 PDF</button></span>
       <input type="file" id="bg-file" accept="image/*,application/pdf" hidden>
       <span class="zoom-group" role="group" aria-label="확대">
         <button id="zoom-out" aria-label="축소">−</button><button id="zoom-reset" aria-label="원래 크기로">100%</button><button id="zoom-in" aria-label="확대">+</button>
@@ -646,7 +647,7 @@ button.danger { background: var(--danger); border-color: var(--danger); color: #
 <div id="busy" hidden><div class="busy-box"><div class="spinner"></div><b id="busy-text">잠시만 기다려 주세요…</b><span class="small">끝날 때까지 공책을 넘기거나 나가지 말아 주세요.</span></div></div>
 <div id="toast" role="status" hidden></div>
 
-<script src="config.js?v=72"></script>
-<script type="module" src="app.js?v=72"></script>
+<script src="config.js?v=73"></script>
+<script type="module" src="app.js?v=73"></script>
 </body>
 </html>
