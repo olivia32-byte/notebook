@@ -44,13 +44,13 @@ const STAMPS = {
 };
 const stampPaths = {};
 function mkStamp(kind, x, y, size, color, at, enc) {
-  return { stamp: STAMPS[kind] ? kind : 'star', x, y, size: size || 48, color: color || (STAMPS[kind] || STAMPS.star).color, at: at || 0, pts: [{ x, y, p: 0.5 }], erase: false, hl: false, ...(enc ? { _enc: enc } : {}) };
+  return { stamp: STAMPS[kind] ? kind : 'star', x, y, size: size || 48, color: color || (STAMPS[kind] || STAMPS.star).color, at: at || 0, rot: enc && enc.r ? enc.r * Math.PI / 180 : 0, pts: [{ x, y, p: 0.5 }], erase: false, hl: false, ...(enc ? { _enc: enc } : {}) };
 }
 function drawStamp(c, s, k) {
   const P = stampPaths[s.stamp] || (stampPaths[s.stamp] = new Path2D(STAMPS[s.stamp].path));
   const w = s.size * k;
   c.save(); c.globalCompositeOperation = 'source-over';
-  c.translate(s.x * k - w / 2, s.y * k - w / 2); c.scale(w / 24, w / 24);
+  c.translate(s.x * k, s.y * k); if (s.rot) c.rotate(s.rot); c.scale(w / 24, w / 24); c.translate(-12, -12);
   c.fillStyle = s.color; c.fill(P); c.restore();
 }
 
@@ -61,7 +61,7 @@ function drawStamp(c, s, k) {
 const ENC_Q = 8, ENC_PQ = 50;
 function encode(s) {
   // a stamp (heart, star, thumbs-up): its centre and its width; only two numbers in "d", so an older app shows nothing
-  if (s.stamp) { const o = { c: s.color, s: Math.round(s.size * 10) / 10, t: 's', k: s.stamp, q: ENC_Q, d: `${Math.round(s.x * ENC_Q)},${Math.round(s.y * ENC_Q)}` }; if (s.at) o.a = Math.round(s.at / 1000); return o; }
+  if (s.stamp) { const o = { c: s.color, s: Math.round(s.size * 10) / 10, t: 's', k: s.stamp, q: ENC_Q, d: `${Math.round(s.x * ENC_Q)},${Math.round(s.y * ENC_Q)}` }; if (s.at) o.a = Math.round(s.at / 1000); const r = Math.round((s.rot || 0) * 180 / Math.PI) % 360; if (r) o.r = r < 0 ? r + 360 : r; return o; }
   let px = 0, py = 0, pp = 0; const out = [];
   for (const p of s.pts) {
     const X = Math.round(p.x * ENC_Q), Y = Math.round(p.y * ENC_Q), P = Math.round(p.p * ENC_PQ);
@@ -818,6 +818,8 @@ let color = '#1b1b1b', size = 4, tool = 'pen';
 let stampSel = null, stampFrame = 0;
 const selBox = document.createElement('div'); selBox.id = 'stamp-sel'; selBox.hidden = true;
 const selHandle = document.createElement('i'); selBox.append(selHandle);
+// a round handle above the stamp: drag it around to turn the stamp
+const selTurn = document.createElement('b'); selTurn.className = 'turn'; selTurn.textContent = '↻'; selTurn.title = '돌려서 기울이기'; selBox.append(selTurn);
 $('over').append(selBox);
 // Palm rejection can only tell a pen from a hand once this tablet has reported a pen. That used to be
 // forgotten on every reload, so until a student's first pen stroke, fingers and palms drew too.
@@ -3354,6 +3356,8 @@ function placeSel() {
   selBox.style.width = selBox.style.height = w + 'px';
   selBox.style.borderWidth = 2 / zoom + 'px';
   selHandle.style.width = selHandle.style.height = 26 / zoom + 'px';
+  selBox.style.transform = s.rot ? `rotate(${s.rot}rad)` : '';
+  selTurn.style.width = selTurn.style.height = 30 / zoom + 'px'; selTurn.style.fontSize = 18 / zoom + 'px'; selTurn.style.top = -44 / zoom + 'px';
 }
 function deselectStamp() { stampSel = null; placeSel(); }
 function stampChanged() {
@@ -3372,7 +3376,7 @@ function selDrag(el, onMove) {
   el.addEventListener('pointerdown', e => {
     if (!stampSel) return;
     e.preventDefault(); e.stopPropagation(); el.setPointerCapture(e.pointerId);
-    const s = stampSel, start = pt(e), orig = { x: s.x, y: s.y, size: s.size };
+    const s = stampSel, start = pt(e), orig = { x: s.x, y: s.y, size: s.size, rot: s.rot || 0 };
     const mv = ev => { onMove(s, orig, start, pt(ev)); stampChanged(); };
     const up = () => { el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); markDirty(); };
     el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
@@ -3383,9 +3387,20 @@ selDrag(selBox, (s, o, a, b) => {
   s.x = Math.min(PAGE_W, Math.max(0, o.x + b.x - a.x)); s.y = Math.min(PAGE_H, Math.max(0, o.y + b.y - a.y)); s.pts = [{ x: s.x, y: s.y, p: 0.5 }];
 });
 selDrag(selHandle, (s, o, a, b) => {
+  if (o.rot) { // a turned stamp grows and shrinks around its centre
+    const w = Math.min(600, Math.max(16, Math.hypot(b.x - o.x, b.y - o.y) * Math.SQRT2));
+    s.size = w; return;
+  }
   const left = o.x - o.size / 2, top = o.y - o.size / 2;
   const w = Math.min(600, Math.max(16, Math.max(b.x - left, b.y - top)));
   s.size = w; s.x = left + w / 2; s.y = top + w / 2; s.pts = [{ x: s.x, y: s.y, p: 0.5 }];
+});
+selDrag(selTurn, (s, o, a, b) => {
+  let r = o.rot + Math.atan2(b.y - o.y, b.x - o.x) - Math.atan2(a.y - o.y, a.x - o.x);
+  r = Math.atan2(Math.sin(r), Math.cos(r));
+  const step = Math.PI / 4, near = Math.round(r / step) * step; // clicks into upright and every 45°
+  if (Math.abs(r - near) < 0.07) r = near;
+  s.rot = Math.abs(r) < 1e-6 ? 0 : r;
 });
 toolBtns.hl.addEventListener('click', () => {
   setTool('hl');

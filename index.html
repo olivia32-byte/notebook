@@ -257,6 +257,8 @@ button.danger { background: var(--danger); border-color: var(--danger); color: #
 #pk-recent button { width: 26px; height: 26px; min-height: 26px; border-radius: 50%; padding: 0; border: 2px solid var(--bar); box-shadow: 0 0 0 1px var(--line); }
 .stamp-tool { font-size: 20px; min-width: 44px; }
 #stamp-sel { position: absolute; border: 2px dashed var(--accent); border-radius: 6px; pointer-events: auto; touch-action: none; cursor: move; box-sizing: border-box; }
+#stamp-sel .turn { position: absolute; left: 50%; top: -44px; transform: translateX(-50%); width: 30px; height: 30px; border-radius: 50%; background: #fff; color: var(--accent); border: 2px solid var(--accent); box-shadow: 0 1px 4px rgba(0,0,0,.3); display: grid; place-items: center; font-size: 18px; line-height: 1; cursor: grab; touch-action: none; }
+#stamp-sel { transform-origin: 50% 50%; }
 #stamp-sel i { position: absolute; right: 0; bottom: 0; transform: translate(50%, 50%); width: 26px; height: 26px; border-radius: 50%; background: var(--accent); border: 3px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.3); cursor: nwse-resize; }
 #over { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; transform-origin: 0 0; }
 #vbar { position: absolute; right: 0; top: 0; bottom: 0; width: 22px; z-index: 3; touch-action: none; background: rgba(0,0,0,.04); }
@@ -693,7 +695,7 @@ button.danger { background: var(--danger); border-color: var(--danger); color: #
 <div id="busy" hidden><div class="busy-box"><div class="spinner"></div><b id="busy-text">잠시만 기다려 주세요…</b><span class="small">끝날 때까지 공책을 넘기거나 나가지 말아 주세요.</span></div></div>
 <div id="toast" role="status" hidden></div>
 
-<script src="config.js?v=74"></script>
-<script type="module" src="app.js?v=74"></script>
+<script src="config.js?v=75"></script>
+<script type="module" src="app.js?v=75"></script>
 </body>
 </html>
