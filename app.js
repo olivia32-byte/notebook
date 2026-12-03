@@ -3446,12 +3446,13 @@ function lassoUp(e) {
   if (poly.length < 3) return;
   // a mark is chosen when most of it lies inside the loop
   const picked = strokes.filter(s => {
+    if (s.erase) return false; // eraser marks stay where they are
     if (s.stamp) return inPoly(s, poly);
     if (!s.pts.length) return false;
     let n = 0; for (const p of s.pts) if (inPoly(p, poly)) n++;
     return n * 2 >= s.pts.length;
   });
-  if (!picked.some(s => !s.erase)) { toast('고른 곳에 필기가 없어요'); return; }
+  if (!picked.length) { toast('고른 곳에 필기가 없어요'); return; }
   lassoSel = { set: new Set(picked) };
   placeLasso();
 }
@@ -3481,18 +3482,11 @@ var lassoFrame = 0;
 lassoBox.addEventListener('pointerdown', e => {
   if (!lassoSel || e.target.closest('.lasso-bar')) return;
   e.preventDefault(); e.stopPropagation(); lassoBox.setPointerCapture(e.pointerId);
-  // the chosen marks are swapped for copies that move, so 되돌리기 still has the old ones
-  const start = pt(e), moving = [];
-  for (const s of lassoSel.set) {
-    const c = s.stamp ? { ...s, pts: [{ ...s.pts[0] }] } : { ...s, pts: s.pts.map(p => ({ ...p })) };
-    delete c._enc; strokes[strokes.indexOf(s)] = c;
-    moving.push({ c, o: s });
-  }
-  lassoSel.set = new Set(moving.map(m => m.c));
-  let moved = false;
+  const start = pt(e); let moving = null, moved = false;
   const mv = ev => {
     const q = pt(ev), dx = q.x - start.x, dy = q.y - start.y;
     if (!moved && Math.hypot(dx, dy) < 1) return; moved = true;
+    if (!moving) moving = liftSelection().map(c => ({ c, o: { x: c.x, y: c.y, pts: c.pts.map(p => ({ ...p })) } }));
     for (const { c, o } of moving) {
       if (c.stamp) { c.x = o.x + dx; c.y = o.y + dy; c.pts = [{ x: c.x, y: c.y, p: 0.5 }]; }
       else c.pts.forEach((p, i) => { p.x = o.pts[i].x + dx; p.y = o.pts[i].y + dy; });
@@ -3503,10 +3497,37 @@ lassoBox.addEventListener('pointerdown', e => {
   const up = () => {
     lassoBox.removeEventListener('pointermove', mv); lassoBox.removeEventListener('pointerup', up); lassoBox.removeEventListener('pointercancel', up);
     if (moved) { histCommit(); markDirty(); }
-    else for (const { c, o } of moving) strokes[strokes.indexOf(c)] = o, lassoSel.set.delete(c), lassoSel.set.add(o);
   };
   lassoBox.addEventListener('pointermove', mv); lassoBox.addEventListener('pointerup', up); lassoBox.addEventListener('pointercancel', up);
 });
+// Lifting the chosen writing off the page: the parts already rubbed out with the eraser are cut away
+// (the eraser marks themselves stay put), and the pieces go on top of the page, so no old eraser mark
+// shows on them as a white patch wherever they are put down. The old marks are kept for 되돌리기.
+function nearEraser(p, e) {
+  const pts = e.pts, r = widthFor(e, 0.5) / 2;
+  if (pts.length === 1) return Math.hypot(p.x - pts[0].x, p.y - pts[0].y) <= r;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i], dx = b.x - a.x, dy = b.y - a.y, L = dx * dx + dy * dy;
+    const t = L ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / L)) : 0;
+    if (Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy) <= Math.max(r, widthFor(e, (a.p + b.p) / 2) / 2)) return true;
+  }
+  return false;
+}
+function liftSelection() {
+  const chosen = strokes.filter(s => lassoSel.set.has(s) && !s.erase), pieces = [];
+  for (const s of chosen) {
+    if (s.stamp) { const c = { ...s, pts: [{ ...s.pts[0] }] }; delete c._enc; pieces.push(c); continue; }
+    const later = strokes.slice(strokes.indexOf(s) + 1).filter(e => e.erase && e.pts.length);
+    let run = [];
+    const cut = () => { if (run.length) { const c = { ...s, pts: run }; delete c._enc; pieces.push(c); } run = []; };
+    for (const p of s.pts) { if (later.some(e => nearEraser(p, e))) cut(); else run.push({ ...p }); }
+    cut();
+  }
+  const keep = strokes.filter(s => !chosen.includes(s));
+  strokes.length = 0; strokes.push(...keep, ...pieces);
+  lassoSel.set = new Set(pieces);
+  return pieces;
+}
 $('lasso-del').addEventListener('click', () => {
   if (!lassoSel) return;
   const gone = lassoSel.set;
