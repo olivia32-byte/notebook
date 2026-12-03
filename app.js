@@ -1250,7 +1250,7 @@ function setEditorChrome() {
   if (STAMPS[tool]) setTool('pen');
   $('bg-btn').hidden = t;
   // the teacher's own notebooks: pages can be put in another order (students' pages: under "쪽 설정")
-  $('own-move').hidden = $('own-export').hidden = $('toc-btn').hidden = !(ownBook && !t);
+  $('own-move').hidden = $('own-export').hidden = $('toc-btn').hidden = $('tool-lasso').hidden = !(ownBook && !t);
   $('pageno').title = ownBook && !t ? '눌러서 모든 쪽 한눈에 보기' : '눌러서 쪽 번호로 이동';
   $('chat').hidden = true;
   $('chat-title').textContent = t ? '학생과 이야기' : '선생님과 이야기';
@@ -1263,7 +1263,7 @@ function setEditorChrome() {
 function showPage(i) {
   if (pendingView) commitView();
   if (current) { clearTimeout(holdTimer); holdTimer = null; current = null; activeId = null; clearLive(); }
-  clearPageSubs(); resetDelPage();
+  clearPageSubs(); resetDelPage(); lassoClear(); hist = { undo: [], redo: [], last: [] }; syncHist();
   if (panY !== 0) { panY = 0; applyView(); resetLayers(); }
   pi = Math.max(0, Math.min(i, pages.length - 1));
   const pg = pages[pi];
@@ -1278,7 +1278,7 @@ function showPage(i) {
   ensureBg(pg); setTimeout(() => { if (pages[pi] === pg) prefetchBg(pi); }, 400);
   if (mode === 'student') {
     if (!pg._dec) pg._dec = (pg.strokes || []).map(decode);
-    strokes = pg._dec; ready = true;
+    strokes = pg._dec; ready = true; lassoClear(); histReset();
     hint.hidden = strokes.length > 0 || !!pg.bg;
     touchStudent({ current: { nb: nb.id, nbName: nb.name, pg: pg.id, n: pg.n }, updated: Date.now() });
     if (ownBook) { rememberPage(nb, pg); renderTocBtn(); }
@@ -1319,7 +1319,7 @@ function showPage(i) {
     const fbRef = R.fb(nb.id, pg.id), fbKey = nb.id + '/' + pg.id;
     const takeFb = d => {
       const data = d && d.exists ? d.data() : {};
-      strokes = (data.strokes || []).map(decode); seal = data.seal || '';
+      strokes = (data.strokes || []).map(decode); seal = data.seal || ''; histReset();
       fbBase = { pg, ink: inkCount(strokes), seal, sealAt: data.sealAt || (seal ? data.updated : 0) || 0, addedAt: data.addedAt || data.updated || 0, roundAt: data.roundAt || 0, prevRoundAt: data.prevRoundAt || 0, prevAddedAt: data.prevAddedAt || 0, againAt: data.againAt || 0, againFrom: data.againFrom || 0 };
       fbUpdated = data.updated || 0;
       ready = true; renderSeal(); redraw(); renderSentBar();
@@ -2943,6 +2943,7 @@ function redraw() {
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(frame, 0, 0); ctx.restore();
   if (!current) { sctx.drawImage(frame, 0, 0); ink.style.visibility = 'hidden'; }
   if (stampSel) placeSel();
+  if (lassoSel) placeLasso();
 }
 // the pen is down: show the writing canvas again (it already holds the same picture)
 function inkUp() { if (ink.style.visibility) ink.style.visibility = ''; }
@@ -3191,6 +3192,7 @@ sheet.addEventListener('pointerdown', e => {
   if (!allowed(e) || current) return;
   if (stampSel) deselectStamp();
   if (STAMPS[tool]) { e.preventDefault(); inkUp(); placeStamp(e); return; }
+  if (tool === 'lasso' && ownBook) { lassoDown(e); return; }
   if (zoom < 1) { const q = pt(e); if (q.x < 0 || q.y < 0 || q.x > PAGE_W || q.y > PAGE_H) return; }
   e.preventDefault();
   inkUp();
@@ -3253,6 +3255,7 @@ function finishStroke() {
   if (wasErase || pendingRedraw || overlay.some(o => o.hl || o.at > fbSince)) redraw();
   else if (overlay.length) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(offOver, 0, 0); ctx.restore(); }
   if (wasSnap) setStatus(type);
+  histCommit();
   markDirty();
 }
 sheet.addEventListener('pointerup', end);
@@ -3284,10 +3287,11 @@ const sizes = [...document.querySelectorAll('.size')];
 const range = $('size-range');
 sizes.forEach(b => b.addEventListener('click', () => { size = +b.dataset.size; range.value = size; pressIn(sizes, b); }));
 range.addEventListener('input', () => { size = +range.value; pressIn(sizes, null); });
-const toolBtns = { pen: $('tool-pen'), hl: $('tool-hl'), eraser: $('tool-eraser'), heart: $('tool-heart'), star: $('tool-star'), thumb: $('tool-thumb') };
-function setTool(t) { tool = t; pressIn(Object.values(toolBtns), toolBtns[t]); if (typeof deselectStamp === 'function') deselectStamp(); if (typeof syncSwatches === 'function') syncSwatches(); }
+const toolBtns = { pen: $('tool-pen'), hl: $('tool-hl'), eraser: $('tool-eraser'), heart: $('tool-heart'), star: $('tool-star'), thumb: $('tool-thumb'), lasso: $('tool-lasso') };
+function setTool(t) { tool = t; if (t !== 'lasso' && typeof lassoClear === 'function') lassoClear(); pressIn(Object.values(toolBtns), toolBtns[t]); if (typeof deselectStamp === 'function') deselectStamp(); if (typeof syncSwatches === 'function') syncSwatches(); }
 toolBtns.pen.addEventListener('click', () => setTool('pen'));
 toolBtns.eraser.addEventListener('click', () => setTool('eraser'));
+toolBtns.lasso.addEventListener('click', () => setTool('lasso'));
 for (const k of ['heart', 'star', 'thumb']) toolBtns[k].addEventListener('click', () => setTool(k));
 
 /* ---------- colour picker: any colour, by hue, saturation and brightness ---------- */
@@ -3370,7 +3374,7 @@ function placeStamp(e) {
   if (q.x < 0 || q.y < 0 || q.x > PAGE_W || q.y > PAGE_H) return;
   const s = mkStamp(tool, q.x, q.y, 48, stampColor[tool] || STAMPS[tool].color, Date.now());
   strokes.push(s); stampSel = s; hint.hidden = true;
-  redraw(); placeSel(); markDirty();
+  histCommit(); redraw(); placeSel(); markDirty();
 }
 function selDrag(el, onMove) {
   el.addEventListener('pointerdown', e => {
@@ -3378,7 +3382,10 @@ function selDrag(el, onMove) {
     e.preventDefault(); e.stopPropagation(); el.setPointerCapture(e.pointerId);
     const s = stampSel, start = pt(e), orig = { x: s.x, y: s.y, size: s.size, rot: s.rot || 0 };
     const mv = ev => { onMove(s, orig, start, pt(ev)); stampChanged(); };
-    const up = () => { el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); markDirty(); };
+    const up = () => {
+      el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up);
+      if (s.x !== orig.x || s.y !== orig.y || s.size !== orig.size || (s.rot || 0) !== orig.rot) { histCommit(); markDirty(); }
+    };
     el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
   });
 }
@@ -3406,15 +3413,134 @@ toolBtns.hl.addEventListener('click', () => {
   setTool('hl');
   if (color === '#1b1b1b') { const y = $('c-yellow'); color = y.dataset.color; pressIn(swatches, y); }
 });
-let clearMark = null;
-$('undo').addEventListener('click', () => {
-  if (!ready) return;
-  if (strokes.length) { strokes.pop(); redraw(); markDirty(); return; }
-  // nothing left to take back on this page: undo 전체 지우기
-  if (clearMark && clearMark.pg === pages[pi] && clearMark.prev.length) {
-    strokes.push(...clearMark.prev); clearMark = null;
-    hint.hidden = true; redraw(); markDirty();
+/* ---------- 올가미 (teacher's own notebook): circle some writing, then drag it somewhere else or erase it ---------- */
+var lassoDraw = null, lassoSel = null;
+const lassoSvg = $('lasso-svg'), lassoPoly = $('lasso-poly'), lassoBox = $('lasso-sel');
+function inPoly(p, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i], b = poly[j];
+    if ((a.y > p.y) !== (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) inside = !inside;
   }
+  return inside;
+}
+function lassoDown(e) {
+  e.preventDefault(); inkUp(); lassoClear();
+  try { sheet.setPointerCapture(e.pointerId); } catch (err) { /* gone */ }
+  lassoDraw = { id: e.pointerId, pts: [pt(e)] }; drawLassoPath();
+}
+function drawLassoPath() {
+  lassoSvg.style.display = lassoDraw ? 'block' : 'none'; if (!lassoDraw) return;
+  lassoSvg.setAttribute('width', PAGE_W * scale); lassoSvg.setAttribute('height', PAGE_H * scale);
+  lassoSvg.setAttribute('viewBox', `0 0 ${PAGE_W} ${PAGE_H}`);
+  lassoPoly.setAttribute('points', lassoDraw.pts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' '));
+}
+sheet.addEventListener('pointermove', e => {
+  if (!lassoDraw || e.pointerId !== lassoDraw.id) return;
+  const p = pt(e), l = lassoDraw.pts[lassoDraw.pts.length - 1];
+  if (Math.hypot(p.x - l.x, p.y - l.y) > 3) { lassoDraw.pts.push(p); drawLassoPath(); }
+});
+function lassoUp(e) {
+  if (!lassoDraw || e.pointerId !== lassoDraw.id) return;
+  const poly = lassoDraw.pts; lassoDraw = null; drawLassoPath();
+  if (poly.length < 3) return;
+  // a mark is chosen when most of it lies inside the loop
+  const picked = strokes.filter(s => {
+    if (s.stamp) return inPoly(s, poly);
+    if (!s.pts.length) return false;
+    let n = 0; for (const p of s.pts) if (inPoly(p, poly)) n++;
+    return n * 2 >= s.pts.length;
+  });
+  if (!picked.some(s => !s.erase)) { toast('고른 곳에 필기가 없어요'); return; }
+  lassoSel = { set: new Set(picked) };
+  placeLasso();
+}
+sheet.addEventListener('pointerup', lassoUp);
+sheet.addEventListener('pointercancel', lassoUp);
+function lassoBounds() {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const s of lassoSel.set) {
+    if (s.erase) continue;
+    const r = s.stamp ? s.size * 0.72 : (s.size || 4) / 2 + 2;
+    for (const p of s.stamp ? [s] : s.pts) { x0 = Math.min(x0, p.x - r); y0 = Math.min(y0, p.y - r); x1 = Math.max(x1, p.x + r); y1 = Math.max(y1, p.y + r); }
+  }
+  return { x0, y0, x1, y1 };
+}
+function placeLasso() {
+  if (lassoSel) for (const s of lassoSel.set) if (!strokes.includes(s)) lassoSel.set.delete(s);
+  if (lassoSel && ![...lassoSel.set].some(s => !s.erase)) lassoSel = null;
+  lassoBox.hidden = !lassoSel; if (!lassoSel) return;
+  const b = lassoBounds(), pad = 6;
+  lassoBox.style.left = ((b.x0 - pad) * scale) + 'px'; lassoBox.style.top = ((b.y0 - pad) * scale) + 'px';
+  lassoBox.style.width = ((b.x1 - b.x0 + pad * 2) * scale) + 'px'; lassoBox.style.height = ((b.y1 - b.y0 + pad * 2) * scale) + 'px';
+  lassoBox.style.borderWidth = 2 / zoom + 'px';
+  $('lasso-bar').style.transform = `scale(${1 / zoom})`;
+}
+function lassoClear() { lassoDraw = null; lassoSel = null; $('lasso-svg').style.display = 'none'; $('lasso-sel').hidden = true; }
+var lassoFrame = 0;
+lassoBox.addEventListener('pointerdown', e => {
+  if (!lassoSel || e.target.closest('.lasso-bar')) return;
+  e.preventDefault(); e.stopPropagation(); lassoBox.setPointerCapture(e.pointerId);
+  // the chosen marks are swapped for copies that move, so 되돌리기 still has the old ones
+  const start = pt(e), moving = [];
+  for (const s of lassoSel.set) {
+    const c = s.stamp ? { ...s, pts: [{ ...s.pts[0] }] } : { ...s, pts: s.pts.map(p => ({ ...p })) };
+    delete c._enc; strokes[strokes.indexOf(s)] = c;
+    moving.push({ c, o: s });
+  }
+  lassoSel.set = new Set(moving.map(m => m.c));
+  let moved = false;
+  const mv = ev => {
+    const q = pt(ev), dx = q.x - start.x, dy = q.y - start.y;
+    if (!moved && Math.hypot(dx, dy) < 1) return; moved = true;
+    for (const { c, o } of moving) {
+      if (c.stamp) { c.x = o.x + dx; c.y = o.y + dy; c.pts = [{ x: c.x, y: c.y, p: 0.5 }]; }
+      else c.pts.forEach((p, i) => { p.x = o.pts[i].x + dx; p.y = o.pts[i].y + dy; });
+    }
+    placeLasso();
+    if (!lassoFrame) lassoFrame = requestAnimationFrame(() => { lassoFrame = 0; resetLayers(); redraw(); });
+  };
+  const up = () => {
+    lassoBox.removeEventListener('pointermove', mv); lassoBox.removeEventListener('pointerup', up); lassoBox.removeEventListener('pointercancel', up);
+    if (moved) { histCommit(); markDirty(); }
+    else for (const { c, o } of moving) strokes[strokes.indexOf(c)] = o, lassoSel.set.delete(c), lassoSel.set.add(o);
+  };
+  lassoBox.addEventListener('pointermove', mv); lassoBox.addEventListener('pointerup', up); lassoBox.addEventListener('pointercancel', up);
+});
+$('lasso-del').addEventListener('click', () => {
+  if (!lassoSel) return;
+  const gone = lassoSel.set;
+  const keep = strokes.filter(s => !gone.has(s)); strokes.length = 0; strokes.push(...keep);
+  lassoClear(); histCommit(); resetLayers(); redraw(); markDirty();
+  toast('고른 필기를 지웠어요. 되돌리기로 살릴 수 있어요');
+});
+$('lasso-done').addEventListener('click', () => lassoClear());
+// the buttons sit on the page: keep their touch from starting a new loop underneath
+$('lasso-bar').addEventListener('pointerdown', e => e.stopPropagation());
+/* ---------- 되돌리기 / 다시 실행: every finished change on this page is one step ---------- */
+// a step is the whole list of marks as it was (stamps copied, since moving one changes it in place)
+var hist = { undo: [], redo: [], last: [] };
+const histCapture = () => strokes.map(s => s.stamp ? { ...s } : s);
+function syncHist() { $('undo').disabled = !hist.undo.length; $('redo').disabled = !hist.redo.length; }
+function histReset() { hist = { undo: [], redo: [], last: histCapture() }; syncHist(); }
+function histCommit() {
+  hist.undo.push(hist.last); if (hist.undo.length > 80) hist.undo.shift();
+  hist.redo = []; hist.last = histCapture(); syncHist();
+}
+function histApply(state) {
+  deselectStamp(); lassoClear();
+  strokes.length = 0; strokes.push(...state.map(s => s.stamp ? { ...s } : s));
+  hist.last = histCapture(); syncHist();
+  if (strokes.length) hint.hidden = true;
+  resetLayers(); redraw(); markDirty();
+}
+$('undo').addEventListener('click', () => {
+  if (!ready || current || !hist.undo.length) return;
+  hist.redo.push(histCapture()); const st = hist.undo.pop(); const keep = hist.redo; histApply(st); hist.redo = keep; syncHist();
+});
+$('redo').addEventListener('click', () => {
+  if (!ready || current || !hist.redo.length) return;
+  hist.undo.push(histCapture()); const st = hist.redo.pop(); const keep = hist.redo; histApply(st); hist.redo = keep; syncHist();
 });
 // keep a button exactly as wide as it is now while its label changes
 function holdSize(b) { if (!b.style.minWidth) b.style.minWidth = b.offsetWidth + 'px'; }
@@ -3432,8 +3558,8 @@ clearBtn.addEventListener('click', () => {
   }
   clearTimeout(armed); armed = null; clearBtn.textContent = '전체 지우기'; clearBtn.classList.remove('danger');
   // remember what was there, so 되돌리기 can bring the whole page back
-  clearMark = { pg: pages[pi], prev: strokes.slice() };
-  strokes.length = 0; redraw(); if (mode === 'student') hint.hidden = false; markDirty();
+  lassoClear(); deselectStamp();
+  strokes.length = 0; histCommit(); resetLayers(); redraw(); if (mode === 'student') hint.hidden = false; markDirty();
   toast('전체를 지웠어요. 되돌리기를 누르면 다시 나와요');
 });
 $('paper').addEventListener('click', () => {
