@@ -1361,19 +1361,25 @@ document.querySelectorAll('.seal-btn').forEach(b => b.addEventListener('click', 
 $('prev').addEventListener('click', async () => { await flushSave(); showPage(pi - 1); });
 $('next').addEventListener('click', async () => { await flushSave(); showPage(pi + 1); });
 // a new page goes right after the page on screen; the pages after it move one number later
-$('add-page').addEventListener('click', () => {
-  if (!nb || !pages[pi]) return;
+$('add-page').addEventListener('click', () => { if (nb && pages[pi]) addPageAt(pi + 1, true); });
+// a new page at place "at" (0-based); the pages after it move one number later
+function addPageAt(at, go) {
   flushSave();
-  const cur = pages[pi], at = pi + 1, book = nb, refs = R;
-  const pg = { id: newId(), n: cur.n + 1, paper: cur.paper, created: today(), strokes: [], _dec: [], _nb: book.id };
+  const cur = pages[Math.min(at, pages.length) - 1] || pages[pi], book = nb, refs = R;
+  const pg = { id: newId(), n: at + 1, paper: cur.paper, created: today(), strokes: [], _dec: [], _nb: book.id };
   for (const p of pages.slice(at)) { p.n += 1; refs.page(book.id, p.id).update({ n: p.n }).catch(() => {}); }
   pages.splice(at, 0, pg);
   book.pages = pages.length; book.updated = today();
   // written at once (the teacher's own writing goes elsewhere, so the page itself must exist)
   store.putPage(book.id, { id: pg.id, n: pg.n, paper: pg.paper || '', created: pg.created, strokes: [], w: PAGE_W, h: PAGE_H, bg: 0, bgSrc: '' }).catch(() => {});
   store.touchNotebook(book).catch(() => {}); book._savedPages = pages.length;
-  showPage(at);
-});
+  if (go) showPage(at);
+  else {
+    if (at <= pi) pi++;
+    $('pageno').textContent = `${pi + 1} / ${pages.length}쪽`;
+    $('prev').disabled = pi === 0; $('next').disabled = pi === pages.length - 1;
+  }
+}
 // tap the page number to type a page and go straight there
 $('pageno').addEventListener('click', () => {
   if (!pages.length) return;
@@ -1425,7 +1431,7 @@ $('pv-fold').addEventListener('click', () => setTocOpen($('pv-fold').getAttribut
 function openOverview(tocOpen) {
   if (!nb || !pages.length) return;
   flushSave();
-  $('pv').hidden = false; $('pv-form').hidden = true; setTocOpen(!!tocOpen);
+  $('pv').hidden = false; $('pv-form').hidden = true; setTocOpen(!!tocOpen); setPvSel(null, true);
   renderMarks(); renderGrid();
 }
 function closeOverview() { $('pv').hidden = true; pvDrag = null; document.querySelector('.pv-ghost')?.remove(); }
@@ -1443,11 +1449,11 @@ function renderMarks() {
     const nm = document.createElement('b'); nm.textContent = m.name;
     const at = document.createElement('span'); at.className = 'small'; at.textContent = `${m.i + 1}쪽`;
     go.append(nm, at); go.addEventListener('click', () => goPage(m.i));
-    const ed = document.createElement('button'); ed.textContent = '고치기';
+    const ed = document.createElement('button'); ed.className = 'ic'; ed.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>'; ed.title = '고치기'; ed.setAttribute('aria-label', '고치기');
     ed.addEventListener('click', () => openMarkForm(m));
-    const del = document.createElement('button'); del.textContent = '빼기';
+    const del = document.createElement('button'); del.className = 'ic del'; del.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>'; del.title = '목차에서 빼기'; del.setAttribute('aria-label', '목차에서 빼기');
     del.addEventListener('click', () => {
-      if (del.dataset.armed !== '1') { holdSize(del); del.dataset.armed = '1'; del.textContent = '한 번 더!'; del.classList.add('danger'); setTimeout(() => { del.dataset.armed = ''; del.textContent = '빼기'; del.classList.remove('danger'); }, 3000); return; }
+      if (del.dataset.armed !== '1') { del.dataset.armed = '1'; del.classList.add('armed'); toast('한 번 더 누르면 목차에서 빠져요'); setTimeout(() => { del.dataset.armed = ''; del.classList.remove('armed'); }, 3000); return; }
       saveMarks(nb, marksOf(nb).filter(x => x.pg !== m.pg)); renderMarks(); renderGrid(); renderTocBtn();
     });
     row.append(go, ed, del); box.append(row);
@@ -1487,13 +1493,24 @@ function renderGrid() {
     const num = document.createElement('span'); num.className = 'num'; num.textContent = `${i + 1}쪽`;
     t.append(cv, num);
     if (names.has(pg.id)) { const r = document.createElement('span'); r.className = 'rib'; r.textContent = names.get(pg.id); t.append(r); }
+    if (pvSel) { const c = document.createElement('span'); c.className = 'chk'; c.textContent = '✓'; t.append(c); if (pvSel.has(pg.id)) t.classList.add('picked'); }
     grid.append(t);
   });
+  if (!pvSel) {
+    const nw = document.createElement('button'); nw.className = 'pv-new'; nw.title = '맨 뒤에 새 쪽 넣기';
+    nw.innerHTML = '<span class="sheet">+</span><span class="small">새 쪽</span>';
+    nw.addEventListener('click', () => {
+      addPageAt(pages.length, false);
+      renderGrid(); toast(`${pages.length}쪽을 새로 만들었어요`);
+      const g = $('pv-grid'); setTimeout(() => { g.scrollTop = g.scrollHeight; }, 0);
+    });
+    grid.append(nw);
+  }
   // drawn a few at a time, so a long notebook opens at once
-  const tiles = [...grid.children]; let k = 0;
+  const tiles = [...grid.querySelectorAll('.pv-tile')]; let k = 0;
   const step = () => { if ($('pv').hidden) return; const end = Math.min(tiles.length, k + 6); for (; k < end; k++) paintPageThumb(tiles[k].querySelector('canvas'), pages[+tiles[k].dataset.i]); if (k < tiles.length) setTimeout(step, 16); };
   step();
-  const here = tiles[pi]; if (here) setTimeout(() => here.scrollIntoView({ block: 'center' }), 0);
+  const here = !pvKeepScroll && tiles[pi]; pvKeepScroll = false; if (here) setTimeout(() => here.scrollIntoView({ block: 'center' }), 0);
 }
 function paintPageThumb(cv, pg) {
   if (!pg) return;
@@ -1522,7 +1539,7 @@ $('pv-grid').addEventListener('pointerdown', e => {
   const t = e.target.closest('.pv-tile'); if (!t) return;
   const grid = $('pv-grid');
   pvDrag = { t, from: +t.dataset.i, x: e.clientX, y: e.clientY, lastY: e.clientY, id: e.pointerId, on: false, moved: false, to: null,
-    timer: e.pointerType === 'mouse' ? null : setTimeout(() => { if (pvDrag && !pvDrag.moved) startDrag(); }, 350) };
+    timer: setTimeout(() => { if (pvDrag && !pvDrag.moved) startDrag(); }, 350) };
   grid.setPointerCapture(e.pointerId);
 });
 function startDrag() {
@@ -1544,6 +1561,7 @@ $('pv-grid').addEventListener('pointermove', e => {
     if (d.moved && !d.on) { grid.scrollTop -= e.clientY - d.lastY; d.lastY = e.clientY; return; }
     if (!d.on) return;
   }
+  if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 12) d.far = true;
   moveGhost(e.clientX, e.clientY);
   const r = grid.getBoundingClientRect();
   if (e.clientY < r.top + 50) grid.scrollTop -= 14; else if (e.clientY > r.bottom - 50) grid.scrollTop += 14;
@@ -1557,7 +1575,13 @@ $('pv-grid').addEventListener('pointermove', e => {
 function endDrag(e, cancel) {
   const d = pvDrag; if (!d || (e && e.pointerId !== d.id)) return;
   clearTimeout(d.timer); pvDrag = null; clearDrop(); d.ghost?.remove(); d.t.classList.remove('lift');
-  if (!d.on) { if (!d.moved && !cancel) goPage(d.from); return; }
+  if (!d.on) {
+    if (d.moved || cancel) return;
+    if (pvSel) togglePick(d.from); else goPage(d.from);
+    return;
+  }
+  // held still without moving: choose pages
+  if (!d.far && !cancel) { if (!pvSel) setPvSel(new Set()); togglePick(d.from); return; }
   if (cancel || d.to === null) return;
   let to = d.to > d.from ? d.to - 1 : d.to;
   if (to === d.from) return;
@@ -1565,6 +1589,58 @@ function endDrag(e, cancel) {
 }
 $('pv-grid').addEventListener('pointerup', e => endDrag(e, false));
 $('pv-grid').addEventListener('pointercancel', e => endDrag(e, true));
+/* ---------- choosing pages in the overview, to delete several at once ---------- */
+var pvSel = null, pvKeepScroll = false, pvDelTimer = null;
+function setPvSel(set, quiet) {
+  pvSel = set; $('pv-selbar').hidden = !pvSel;
+  const b = $('pv-seldel'); clearTimeout(pvDelTimer); b.classList.remove('armed'); b.dataset.armed = '';
+  if (!quiet) { pvKeepScroll = true; renderGrid(); }
+  syncPick();
+}
+function syncPick() {
+  if (!pvSel) return;
+  $('pv-selcount').textContent = pvSel.size ? `${pvSel.size}쪽 골랐어요` : '지울 쪽을 눌러서 골라요';
+  $('pv-seldel').disabled = !pvSel.size;
+  $('pv-selall').textContent = pvSel.size === pages.length ? '모두 풀기' : '모두 고르기';
+  document.querySelectorAll('#pv-grid .pv-tile').forEach(t => t.classList.toggle('picked', pvSel.has(pages[+t.dataset.i].id)));
+}
+function togglePick(i) { const id = pages[i].id; pvSel.has(id) ? pvSel.delete(id) : pvSel.add(id); syncPick(); }
+$('pv-seldone').addEventListener('click', () => setPvSel(null));
+$('pv-selall').addEventListener('click', () => { if (!pvSel) return; pvSel = pvSel.size === pages.length ? new Set() : new Set(pages.map(p => p.id)); syncPick(); });
+$('pv-seldel').addEventListener('click', async () => {
+  const b = $('pv-seldel'); if (!pvSel || !pvSel.size) return;
+  if (pvSel.size >= pages.length) { toast('한 쪽은 남겨 두어야 해요. 공책을 통째로 지우려면 공책장에서 지워요.'); return; }
+  if (b.dataset.armed !== '1') {
+    b.dataset.armed = '1'; b.classList.add('armed'); toast(`한 번 더 누르면 ${pvSel.size}쪽이 지워져요`);
+    pvDelTimer = setTimeout(() => { b.dataset.armed = ''; b.classList.remove('armed'); }, 3000); return;
+  }
+  clearTimeout(pvDelTimer); b.disabled = true;
+  const ids = new Set(pvSel), n = ids.size;
+  try { await trashPages(ids); toast(`${n}쪽을 지웠어요. "지운 쪽"에서 30일 동안 되살릴 수 있어요`); }
+  catch (err) { toast('지우지 못했어요. ' + errText(err)); }
+  finally { b.disabled = false; setPvSel(null, true); renderMarks(); renderGrid(); renderTocBtn(); }
+});
+// several pages to the bin at once (the same bin as 이 쪽 지우기)
+async function trashPages(ids) {
+  await flushSave(); dirty = false; clearTimeout(saveTimer);
+  const book = nb, refs = R, cur = pages[pi];
+  const gone = pages.filter(p => ids.has(p.id));
+  clearPageSubs();
+  for (const pg of gone) {
+    const d = await refs.page(book.id, pg.id).get();
+    const { n: _n, ...body } = d.exists ? d.data() : { paper: pg.paper, created: pg.created, strokes: [] };
+    await refs.page(book.id, pg.id + '-trash').set({ ...body, of: pg.id, tn: pg.n, deletedAt: Date.now() });
+    await refs.page(book.id, pg.id).delete();
+  }
+  const firstGone = pages.indexOf(gone[0]);
+  pages = pages.filter(p => !ids.has(p.id));
+  pages.forEach((p, i) => { if (p.n !== i + 1) { p.n = i + 1; refs.page(book.id, p.id).update({ n: p.n }).catch(() => {}); } });
+  book.pages = pages.length; book.updated = today();
+  await store.touchNotebook(book); book._savedPages = pages.length;
+  const keepAt = pages.indexOf(cur);
+  showPage(keepAt >= 0 ? keepAt : Math.min(firstGone, pages.length - 1));
+  refreshTrash();
+}
 function reorderPages(from, to) {
   flushSave();
   const cur = pages[pi], [moved] = pages.splice(from, 1);

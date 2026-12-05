@@ -164,6 +164,18 @@ footer.pages { padding-block: 0 10px; display: flex; flex-wrap: wrap; align-item
 .pv-mark { display: flex; align-items: center; gap: 6px; }
 .pv-mark .go { flex: 1; display: flex; gap: 10px; align-items: center; text-align: left; background: #fff6d6; border: 1px solid #f0d48a; }
 .pv-mark .go b { flex: 1; } .pv-mark .go .small { white-space: nowrap; }
+.pv-selbar { display: flex; align-items: center; gap: 8px; padding: 8px 16px; background: #eaf2fb; border-bottom: 1px solid var(--line); }
+.pv-ico { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; }
+.danger-ico { color: #c0392b; }
+.danger-ico.armed { background: #c0392b; color: #fff; border-color: #c0392b; }
+.pv-mark .ic { padding: 6px 10px; display: inline-grid; place-items: center; }
+.pv-mark .ic.del { color: #c0392b; } .pv-mark .ic.del.armed { background: #c0392b; color: #fff; border-color: #c0392b; }
+.pv-tile .chk { position: absolute; top: 6px; right: 6px; width: 28px; height: 28px; border-radius: 50%; border: 2px solid #fff; background: rgba(255,255,255,.85); box-shadow: 0 0 0 1px #8aa0b5, 0 1px 3px rgba(0,0,0,.25); display: grid; place-items: center; color: #fff; font-size: 17px; font-weight: 700; }
+.pv-tile.picked .chk { background: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 1px 3px rgba(0,0,0,.25); }
+.pv-tile.picked canvas { box-shadow: 0 0 0 3px var(--accent); opacity: .8; }
+.pv-new { display: grid; gap: 4px; justify-items: center; cursor: pointer; background: none; border: 0; padding: 0; }
+.pv-new .sheet { width: 100%; aspect-ratio: 3 / 4; border-radius: 6px; border: 2px dashed #9fb3c8; background: #f7fafd; display: grid; place-items: center; color: var(--accent); font-size: 44px; font-weight: 300; }
+.pv-new:hover .sheet { background: #eaf2fb; }
 .pv-mark .go.here { box-shadow: 0 0 0 2px var(--accent); }
 .pv-grid { flex: 1; overflow: auto; padding: 14px 16px 24px; display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 14px; align-content: start; touch-action: none; }
 .pv-tile { position: relative; display: grid; gap: 4px; justify-items: center; user-select: none; -webkit-user-select: none; cursor: pointer; }
@@ -672,9 +684,10 @@ button.danger { background: var(--danger); border-color: var(--danger); color: #
   <!-- teacher's own notebook: every page small, the table of contents, drag to reorder -->
   <div class="pv" id="pv" hidden>
     <div class="pv-box" role="dialog" aria-label="쪽 한눈에 보기">
-      <div class="pv-head"><b>쪽 한눈에 보기</b><span class="small" id="pv-hint">누르면 그 쪽으로 가요. 꾹 누른 채 끌면 순서가 바뀌어요.</span><button id="pv-close" class="primary">닫기</button></div>
+      <div class="pv-head"><b>쪽 한눈에 보기</b><span class="small" id="pv-hint">누르면 그 쪽으로 가요. 꾹 누르면 고르기, 누른 채 끌면 순서가 바뀌어요.</span><button id="pv-close" class="primary">닫기</button></div>
+      <div class="pv-selbar" id="pv-selbar" hidden><b id="pv-selcount">0쪽 골랐어요</b><span style="flex:1"></span><button id="pv-selall">모두 고르기</button><button id="pv-seldel" class="pv-ico danger-ico" aria-label="고른 쪽 지우기" title="고른 쪽 지우기"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg><span>지우기</span></button><button id="pv-seldone">취소</button></div>
       <div class="pv-toc">
-        <div class="pv-toc-head"><button type="button" id="pv-fold" class="pv-fold" aria-expanded="true"><span class="arr">▾</span> 📑 목차 <span class="small" id="pv-count"></span></button><button id="pv-add">+ 목차에 넣기</button></div>
+        <div class="pv-toc-head"><button type="button" id="pv-fold" class="pv-fold" aria-expanded="true"><span class="arr">▾</span> 📑 목차 <span class="small" id="pv-count"></span></button><button id="pv-add">+ 목차 추가</button></div>
         <form id="pv-form" class="pv-form" hidden>
           <input type="number" id="pv-page" min="1" inputmode="numeric" aria-label="쪽" style="width:70px"><span class="small">쪽</span>
           <input type="text" id="pv-name" maxlength="30" placeholder="이름 (예: 1단원 분수)" aria-label="목차 이름" style="flex:1 1 160px">
@@ -707,7 +720,7 @@ button.danger { background: var(--danger); border-color: var(--danger); color: #
 <div id="busy" hidden><div class="busy-box"><div class="spinner"></div><b id="busy-text">잠시만 기다려 주세요…</b><span class="small">끝날 때까지 공책을 넘기거나 나가지 말아 주세요.</span></div></div>
 <div id="toast" role="status" hidden></div>
 
-<script src="config.js?v=77"></script>
-<script type="module" src="app.js?v=77"></script>
+<script src="config.js?v=78"></script>
+<script type="module" src="app.js?v=78"></script>
 </body>
 </html>
