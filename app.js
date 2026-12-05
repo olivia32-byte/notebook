@@ -1243,14 +1243,15 @@ function setEditorChrome() {
   $('del-page').hidden = false;
   $('trash-btn').hidden = true; $('trash').hidden = true;
   // the teacher finds page delete under "쪽 설정"; the student keeps it in the toolbar
-  (t ? $('t-pg-del-slot') : $('del-page-home')).append($('del-page'), $('trash-btn'));
+  (t ? $('t-pg-del-slot') : ownBook ? $('own-del-slot') : $('del-page-home')).append($('del-page'), $('trash-btn'));
+  resetDelPage();
   closeTMenus();
   $('paper').hidden = t;
   $('tool-heart').hidden = $('tool-star').hidden = t; $('tool-thumb').hidden = !t;
   if (STAMPS[tool]) setTool('pen');
-  $('bg-btn').hidden = t;
+  $('bg-btn').hidden = t || ownBook; $('own-bg').hidden = !(ownBook && !t); if (ownBook && !t) $('paper').hidden = true;
   // the teacher's own notebooks: pages can be put in another order (students' pages: under "쪽 설정")
-  $('own-move').hidden = $('own-export').hidden = $('toc-btn').hidden = $('tool-lasso').hidden = !(ownBook && !t);
+  $('own-move').hidden = true; $('own-export').hidden = $('toc-btn').hidden = $('tool-lasso').hidden = !(ownBook && !t);
   $('pageno').title = ownBook && !t ? '눌러서 모든 쪽 한눈에 보기' : '눌러서 쪽 번호로 이동';
   $('chat').hidden = true;
   $('chat-title').textContent = t ? '학생과 이야기' : '선생님과 이야기';
@@ -1858,7 +1859,7 @@ async function restorePage(t, btn) {
     await refreshTrash();
   } catch (err) { toast('되살리지 못했어요. ' + errText(err)); btn.disabled = false; }
 }
-function resetDelPage() { const b = $('del-page'); clearTimeout(delPageTimer); b.dataset.armed = ''; b.textContent = '이 쪽 지우기'; b.classList.remove('danger'); }
+function resetDelPage() { const b = $('del-page'); clearTimeout(delPageTimer); b.dataset.armed = ''; b.textContent = ownBook && mode === 'student' ? '페이지 삭제' : '이 쪽 지우기'; b.classList.remove('danger'); }
 $('back').addEventListener('click', async () => {
   await flushSave(); clearPageSubs(); $('chat').hidden = true;
   if (mode === 'teacher') {
@@ -3699,3 +3700,31 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.se
 // (after every canvas exists) rebuild the page when Chrome hands back a canvas it had emptied
 for (const c of [ink, live, offBase, offEdit, offOver, frame, paperC]) c.addEventListener('contextrestored', () => setTimeout(repaintAll, 0));
 window.addEventListener('pageshow', () => repaintAll());
+
+// teacher's own notebook: one 내보내기 button opens the two choices
+function closeOwnEx() { $('own-ex-menu').hidden = true; $('own-ex-btn').setAttribute('aria-expanded', 'false'); }
+$('own-ex-btn').addEventListener('click', e => { e.stopPropagation(); closeOwnBg(); const open = $('own-ex-menu').hidden; $('own-ex-menu').hidden = !open; $('own-ex-btn').setAttribute('aria-expanded', String(open)); });
+$('own-ex-menu').addEventListener('click', () => setTimeout(closeOwnEx, 0));
+document.addEventListener('pointerdown', e => { if (!$('own-ex-menu').hidden && !$('own-export').contains(e.target)) closeOwnEx(); });
+
+// teacher's own notebook: one 배경 button for the paper (줄 / 칸 / 무지) and a background picture
+function closeOwnBg() { $('own-bg-menu').hidden = true; $('own-bg-btn').setAttribute('aria-expanded', 'false'); }
+function syncOwnBg() {
+  const pg = pages[pi]; if (!pg) return;
+  $('own-bg-menu').querySelectorAll('[data-paper]').forEach(b => b.setAttribute('aria-pressed', String(!pg.bg && (pg.paper || '') === b.dataset.paper)));
+  const pic = $('own-bg-pic'); pic.dataset.armed = ''; pic.textContent = pg.bg ? '배경 빼기' : '배경 넣기'; pic.classList.remove('danger');
+}
+$('own-bg-btn').addEventListener('click', e => { e.stopPropagation(); closeOwnEx(); const open = $('own-bg-menu').hidden; if (open) syncOwnBg(); $('own-bg-menu').hidden = !open; $('own-bg-btn').setAttribute('aria-expanded', String(open)); });
+$('own-bg-menu').querySelectorAll('[data-paper]').forEach(b => b.addEventListener('click', () => {
+  const pg = pages[pi]; if (!pg || mode !== 'student') return;
+  pg.paper = b.dataset.paper; sheet.className = pg.paper; $('paper').textContent = PAPERS[pg.paper]; paperKey = '';
+  redraw(); markDirty(); closeOwnBg();
+}));
+$('own-bg-pic').addEventListener('click', () => {
+  const pg = pages[pi]; if (!pg) return;
+  const b = $('own-bg-pic');
+  if (pg.bg && b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = '한 번 더 누르면 빠져요'; b.classList.add('danger'); return; }
+  const real = $('bg-btn'); real.dataset.armed = pg.bg ? '1' : '';
+  real.click(); closeOwnBg();
+});
+document.addEventListener('pointerdown', e => { if (!$('own-bg-menu').hidden && !$('own-bg').contains(e.target)) closeOwnBg(); });
