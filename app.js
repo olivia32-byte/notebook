@@ -1243,15 +1243,15 @@ function setEditorChrome() {
   $('del-page').hidden = false;
   $('trash-btn').hidden = true; $('trash').hidden = true;
   // the teacher finds page delete under "쪽 설정"; the student keeps it in the toolbar
-  (t ? $('t-pg-del-slot') : ownBook ? $('own-del-slot') : $('del-page-home')).append($('del-page'), $('trash-btn'));
+  (t ? $('t-pg-del-slot') : $('own-del-slot')).append($('del-page'), $('trash-btn'));
   resetDelPage();
   closeTMenus();
   $('paper').hidden = t;
   $('tool-heart').hidden = $('tool-star').hidden = t; $('tool-thumb').hidden = !t;
   if (STAMPS[tool]) setTool('pen');
-  $('bg-btn').hidden = t || ownBook; $('own-bg').hidden = !(ownBook && !t); if (ownBook && !t) $('paper').hidden = true;
+  $('bg-btn').hidden = true; $('own-bg').hidden = t; if (!t) $('paper').hidden = true;
   // the teacher's own notebooks: pages can be put in another order (students' pages: under "쪽 설정")
-  $('own-move').hidden = true; $('own-export').hidden = $('toc-btn').hidden = $('tool-lasso').hidden = !(ownBook && !t);
+  $('own-move').hidden = true; $('own-export').hidden = $('toc-btn').hidden = !(ownBook && !t); $('tool-lasso').hidden = t;
   $('pageno').title = ownBook && !t ? '눌러서 모든 쪽 한눈에 보기' : '눌러서 쪽 번호로 이동';
   $('chat').hidden = true;
   $('chat-title').textContent = t ? '학생과 이야기' : '선생님과 이야기';
@@ -1859,7 +1859,7 @@ async function restorePage(t, btn) {
     await refreshTrash();
   } catch (err) { toast('되살리지 못했어요. ' + errText(err)); btn.disabled = false; }
 }
-function resetDelPage() { const b = $('del-page'); clearTimeout(delPageTimer); b.dataset.armed = ''; b.textContent = ownBook && mode === 'student' ? '페이지 삭제' : '이 쪽 지우기'; b.classList.remove('danger'); }
+function resetDelPage() { const b = $('del-page'); clearTimeout(delPageTimer); b.dataset.armed = ''; b.textContent = mode === 'student' ? '페이지 삭제' : '이 쪽 지우기'; b.classList.remove('danger'); }
 $('back').addEventListener('click', async () => {
   await flushSave(); clearPageSubs(); $('chat').hidden = true;
   if (mode === 'teacher') {
@@ -3269,7 +3269,7 @@ sheet.addEventListener('pointerdown', e => {
   if (!allowed(e) || current) return;
   if (stampSel) deselectStamp();
   if (STAMPS[tool]) { e.preventDefault(); inkUp(); placeStamp(e); return; }
-  if (tool === 'lasso' && ownBook) { lassoDown(e); return; }
+  if (tool === 'lasso' && mode === 'student') { lassoDown(e); return; }
   if (zoom < 1) { const q = pt(e); if (q.x < 0 || q.y < 0 || q.x > PAGE_W || q.y > PAGE_H) return; }
   e.preventDefault();
   inkUp();
