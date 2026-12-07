@@ -1362,7 +1362,7 @@ document.querySelectorAll('.seal-btn').forEach(b => b.addEventListener('click', 
 $('prev').addEventListener('click', async () => { await flushSave(); showPage(pi - 1); });
 $('next').addEventListener('click', async () => { await flushSave(); showPage(pi + 1); });
 // a new page goes right after the page on screen; the pages after it move one number later
-$('add-page').addEventListener('click', () => { if (nb && pages[pi]) addPageAt(pi + 1, true); });
+$('add-page').addEventListener('click', () => { if (handBlocked('새 페이지 버튼')) return; if (nb && pages[pi]) addPageAt(pi + 1, true); });
 // a new page at place "at" (0-based); the pages after it move one number later
 function addPageAt(at, go) {
   flushSave();
@@ -1730,8 +1730,8 @@ let delPageTimer = null;
 // has an S Pen, the buttons that throw writing away only answer to the pen (or a mouse).
 let lastPtr = 'mouse';
 document.addEventListener('pointerdown', e => { lastPtr = e.pointerType; }, true);
-function handBlocked() {
-  if (lastPtr === 'touch' && palmBlock && penSeen && mode === 'student') { toast('지우는 버튼은 S펜으로 눌러 주세요 (손바닥 차단 중)'); return true; }
+function handBlocked(what) {
+  if (lastPtr === 'touch' && palmBlock && penSeen && mode === 'student') { toast(`${what || '지우는 버튼'}은 S펜으로 눌러 주세요 (손바닥 차단 중)`); return true; }
   return false;
 }
 $('del-page').addEventListener('click', async () => {
@@ -3062,9 +3062,19 @@ function zoomAt(z, sx, sy) {
   const px = sx - (sx - panX) * nz / zoom, py = sy - (sy - panY) * nz / zoom;
   setView(nz, px, py);
 }
-$('zoom-in').addEventListener('click', () => zoomAt(zoom * 1.5, sheetW() / 2, sheetH() / 2));
-$('zoom-out').addEventListener('click', () => zoomAt(zoom / 1.5, sheetW() / 2, sheetH() / 2));
-$('zoom-reset').addEventListener('click', () => { pendingView = null; clearTimeout(viewTimer); setView(1, 0, 0); });
+// 화면 고정: the page stays exactly where it is (no zooming, no moving); remembered on this tablet
+let viewLocked = lsGet('dn-view-lock') === true;
+function lockedNote() { if (viewLocked) toast('화면이 고정되어 있어요. 🔒 자물쇠를 누르면 풀려요'); return viewLocked; }
+function syncLock() { const b = $('view-lock'); b.setAttribute('aria-pressed', String(viewLocked)); b.title = viewLocked ? '화면 고정됨 (눌러서 풀기)' : '화면 고정 (확대·이동 막기)'; }
+$('view-lock').addEventListener('click', () => {
+  viewLocked = !viewLocked; lsPut('dn-view-lock', viewLocked); syncLock();
+  if (viewLocked && gesture) { touches.clear(); gestureEnd(); }
+  toast(viewLocked ? '화면을 고정했어요. 확대하거나 움직이지 않아요' : '화면 고정을 풀었어요');
+});
+syncLock();
+$('zoom-in').addEventListener('click', () => !lockedNote() && zoomAt(zoom * 1.5, sheetW() / 2, sheetH() / 2));
+$('zoom-out').addEventListener('click', () => !lockedNote() && zoomAt(zoom / 1.5, sheetW() / 2, sheetH() / 2));
+$('zoom-reset').addEventListener('click', () => { if (lockedNote()) return; pendingView = null; clearTimeout(viewTimer); setView(1, 0, 0); });
 // finger gestures (only while fingers cannot write: palm rejection on and an S Pen known)
 const touches = new Map();
 let gesture = null, lastPenAt = 0;
@@ -3127,7 +3137,7 @@ function updateVbar() {
 (() => {
   const bar = $('vbar'); let drag = null;
   bar.addEventListener('pointerdown', e => {
-    e.stopPropagation(); e.preventDefault(); bar.setPointerCapture(e.pointerId);
+    e.stopPropagation(); e.preventDefault(); if (viewLocked) return; bar.setPointerCapture(e.pointerId);
     commitView();
     const full = PAGE_H * scale * zoom, h = $('vbar-thumb').offsetHeight;
     const r = bar.getBoundingClientRect(), y = e.clientY - r.top;
@@ -3151,7 +3161,7 @@ function updateVbar() {
 sheet.addEventListener('pointerdown', e => {
   if (e.target.closest && e.target.closest('#vbar')) return;
   if (e.pointerType === 'pen') { lastPenAt = Date.now(); if (gesture) { touches.clear(); gestureEnd(); } commitView(); return; }
-  if (e.pointerType !== 'touch' || !fingersNavigate()) return;
+  if (e.pointerType !== 'touch' || !fingersNavigate() || viewLocked) return;
   // a palm resting while the pen writes or hovers must not move the page
   if ((current && current.type === 'pen') || Date.now() - lastPenAt < 600) return;
   touches.set(e.pointerId, sheetXY(e));
@@ -3176,6 +3186,7 @@ sheet.addEventListener('pointerup', touchUp, true);
 sheet.addEventListener('pointercancel', touchUp, true);
 // mouse (teacher's computer): Ctrl + wheel zooms, wheel moves a zoomed page
 sheet.addEventListener('wheel', e => {
+  if (viewLocked) { if (e.ctrlKey || canPan(zoom)) e.preventDefault(); return; }
   if (e.ctrlKey) { e.preventDefault(); const p = sheetXY(e); zoomAt(zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15), p.x, p.y); return; }
   if (canPan(zoom)) { e.preventDefault(); setView(zoom, panX - e.deltaX, panY - e.deltaY); }
 }, { passive: false });

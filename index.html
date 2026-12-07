@@ -276,6 +276,8 @@ button.danger { background: var(--danger); border-color: var(--danger); color: #
 .own-ex-menu button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); font-weight: 700; }
 .hist-btn { padding-left: 10px; padding-right: 10px; display: inline-grid; place-items: center; }
 .hist-btn:disabled { opacity: .35; }
+#view-lock[aria-pressed="false"] .shackle { transform: translate(5px, -2px) rotate(18deg); transform-origin: 16px 11px; }
+#view-lock[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
 #lasso-svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
 #lasso-poly { fill: rgba(31,111,178,.08); stroke: var(--accent); stroke-width: 2; stroke-dasharray: 6 5; vector-effect: non-scaling-stroke; }
 #lasso-sel { position: absolute; border: 2px dashed var(--accent); border-radius: 6px; background: rgba(31,111,178,.06); pointer-events: auto; touch-action: none; cursor: move; box-sizing: border-box; }
@@ -601,7 +603,7 @@ button.danger { background: var(--danger); border-color: var(--danger); color: #
       <span class="zoom-group" role="group" aria-label="확대">
         <button id="zoom-out" aria-label="축소">−</button><button id="zoom-reset" aria-label="원래 크기로">100%</button><button id="zoom-in" aria-label="확대">+</button>
       </span>
-      <button id="palm" aria-pressed="true">손바닥 차단</button>
+      <button id="palm" aria-pressed="true">손바닥 차단</button><button id="view-lock" class="hist-btn" aria-pressed="false" aria-label="화면 고정" title="화면 고정 (확대·이동 막기)"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path class="shackle" d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></button>
       <button id="fs">전체 화면</button>
     </div>
     <div class="status" aria-live="polite"><span class="dot" id="dot"></span><span id="status-text">S펜으로 써 보세요</span></div>
@@ -726,7 +728,7 @@ button.danger { background: var(--danger); border-color: var(--danger); color: #
 <div id="busy" hidden><div class="busy-box"><div class="spinner"></div><b id="busy-text">잠시만 기다려 주세요…</b><span class="small">끝날 때까지 공책을 넘기거나 나가지 말아 주세요.</span></div></div>
 <div id="toast" role="status" hidden></div>
 
-<script src="config.js?v=80"></script>
-<script type="module" src="app.js?v=80"></script>
+<script src="config.js?v=81"></script>
+<script type="module" src="app.js?v=81"></script>
 </body>
 </html>
