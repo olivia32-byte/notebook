@@ -1272,7 +1272,7 @@ function showPage(i) {
   if (panY !== 0) { panY = 0; applyView(); resetLayers(); }
   pi = Math.max(0, Math.min(i, pages.length - 1));
   const pg = pages[pi];
-  if (dimW(pg) !== PAGE_W || dimH(pg) !== PAGE_H) { PAGE_W = dimW(pg); PAGE_H = dimH(pg); zoom = 1; panX = panY = 0; resize(); }
+  if (dimW(pg) !== PAGE_W || dimH(pg) !== PAGE_H) { PAGE_W = dimW(pg); PAGE_H = dimH(pg); zoom = 1; panX = panY = 0; resetLayers(); resize(); }
   sheet.className = pg.paper || '';
   $('paper').textContent = PAPERS[pg.paper || ''];
   $('datestamp').textContent = fmtDate(pg.created);
@@ -1318,7 +1318,7 @@ function showPage(i) {
       base = decodeMore(base, data.strokes || []);
       if ((data.fbSeenFor || 0) !== (pg.fbSeenFor || 0)) { pg.fbSeenFor = data.fbSeenFor || 0; renderSentBar(); }
       if (data.paper !== undefined && data.paper !== pg.paper) { pg.paper = data.paper; sheet.className = pg.paper; paperKey = ''; }
-      if (data.w && (data.w !== dimW(pg) || data.h !== dimH(pg))) { pg.w = data.w; pg.h = data.h; PAGE_W = pg.w; PAGE_H = pg.h; zoom = 1; panX = panY = 0; resize(); }
+      if (data.w && (data.w !== dimW(pg) || data.h !== dimH(pg))) { pg.w = data.w; pg.h = data.h; PAGE_W = pg.w; PAGE_H = pg.h; zoom = 1; panX = panY = 0; resetLayers(); resize(); }
       if ((data.bg || 0) !== (pg.bg || 0)) { pg.bg = data.bg || 0; pg.bgSrc = data.bgSrc || ''; paperKey = ''; ensureBg(pg); }
       safeRedraw();
     }, () => {}));
@@ -2862,6 +2862,8 @@ function resize() {
   // than the screen and moves up and down (fingers, the bar on the right, or the mouse wheel).
   scale = availW / PAGE_W;
   boxW = availW; boxH = Math.min(availH, PAGE_H * scale);
+  // a sideways page on an upright screen: the writing area still fills the screen, so a zoomed-in page uses all of it
+  if (PAGE_W > PAGE_H) boxH = availH;
   if (PAGE_H * scale > availH && availH / PAGE_H * PAGE_W > availW * 0.97) { scale = availH / PAGE_H; boxW = PAGE_W * scale; boxH = availH; }
   clampPan();
   view = dpr * scale * zoom;
@@ -2969,13 +2971,13 @@ function paintPaper() {
   const bgPg = pages[pi], bg = bgPg && bgPg.bg ? bgCache[bgKey(bgPg)] : null;
   // the page id is part of the key: every page of one PDF carries the same stamp, so the stamp alone
   // made the next page reuse the previous page's picture
-  const key = `${kind}|${W}x${H}|${zoom}|${panX},${panY}|${bgPg ? bgKey(bgPg) : ''}|${bg && bg.stamp === bgPg.bg ? bg.stamp : 0}`;
+  const key = `${kind}|${W}x${H}|${PAGE_W}x${PAGE_H}|${view}|${zoom}|${panX},${panY}|${bgPg ? bgKey(bgPg) : ''}|${bg && bg.stamp === bgPg.bg ? bg.stamp : 0}`;
   if (key === paperKey) return;
   paperKey = key; paperC.width = W; paperC.height = H;
   const g = pctx;
   g.setTransform(1, 0, 0, 1, 0, 0);
   const PW = PAGE_W * view, PH = PAGE_H * view;
-  if (zoom < 1) { g.fillStyle = '#c9d2d9'; g.fillRect(0, 0, W, H); g.fillStyle = cssVar('--paper'); g.fillRect(Math.round(vx()), Math.round(vy()), Math.round(PW), Math.round(PH)); }
+  if (zoom < 1 || PH < H - 1 || PW < W - 1) { g.fillStyle = '#c9d2d9'; g.fillRect(0, 0, W, H); g.fillStyle = cssVar('--paper'); g.fillRect(Math.round(vx()), Math.round(vy()), Math.round(PW), Math.round(PH)); }
   else { g.fillStyle = cssVar('--paper'); g.fillRect(0, 0, W, H); }
   // page coordinates from here on (zoom and pan applied)
   g.setTransform(1, 0, 0, 1, vx(), vy());
@@ -3050,7 +3052,7 @@ function sheetW() { return boxW || PAGE_W * scale; }
 function sheetH() { return boxH || PAGE_H * scale; }
 // a page smaller than the screen (zoomed out) sits in the middle; a bigger one can move but never leaves a gap
 const clampX = (x, z) => { const d = sheetW() - PAGE_W * scale * z; return d >= 0 ? d / 2 : Math.min(0, Math.max(d, x)); };
-const clampY = (y, z) => { const d = sheetH() - PAGE_H * scale * z; return d >= 0 ? d / 2 : Math.min(0, Math.max(d, y)); };
+const clampY = (y, z) => { const d = sheetH() - PAGE_H * scale * z; return d >= 0 ? (PAGE_W > PAGE_H ? 0 : d / 2) : Math.min(0, Math.max(d, y)); };
 const canPan = z => PAGE_W * scale * z > sheetW() + 1 || PAGE_H * scale * z > sheetH() + 1;
 function clampPan() { panX = clampX(panX, zoom); panY = clampY(panY, zoom); }
 function applyView() {
@@ -3763,7 +3765,7 @@ $('own-orient').addEventListener('click', () => {
   const w = dimW(pg), h = dimH(pg);
   pg.w = h; pg.h = w; PAGE_W = pg.w; PAGE_H = pg.h;
   deselectStamp(); lassoClear();
-  zoom = 1; panX = panY = 0; resize();
+  zoom = 1; panX = panY = 0; resetLayers(); resize();
   closeOwnBg();
   // writing that no longer fits on the paper is moved into the newly added space and left chosen,
   // so it can be dragged where it belongs (or deleted) and fixed with ✓
