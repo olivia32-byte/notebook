@@ -416,7 +416,7 @@ function fitGrid(box, n) {
     // 크게 보기: bigger tiles, scroll down for the rest of the class
     const cols = Math.max(1, Math.min(n, Math.round(W / 380)));
     const cw = (W - (cols - 1) * GAP) / cols, info = 46;
-    best = { cols, cw, ch: (boardZoom ? cw * 0.75 : cw * PAGE_H / PAGE_W) + info };
+    best = { cols, cw, ch: (boardZoom ? cw * 0.75 : cw * DEF_H / DEF_W) + info };
     box.style.setProperty('--cols', best.cols);
     box.style.setProperty('--rowh', Math.floor(best.ch) + 'px');
     box.classList.remove('tiny');
@@ -425,7 +425,7 @@ function fitGrid(box, n) {
   for (let cols = 1; cols <= n; cols++) {
     const rows = Math.ceil(n / cols);
     const cw = (W - (cols - 1) * GAP) / cols, ch = (H - (rows - 1) * GAP) / rows;
-    const s = Math.min(cw / PAGE_W, ch / PAGE_H);
+    const s = Math.min(cw / DEF_W, ch / DEF_H);
     if (s > best.s) best = { s, cols, ch, cw };
   }
   box.style.setProperty('--cols', best.cols);
@@ -455,6 +455,7 @@ function drawThumb(sid) {
 }
 let boardZoom = lsGet('dn-board-zoom') !== false, boardBig = lsGet('dn-board-big') === true;
 function paintThumb(cv, el, data) {
+  const PW0 = dimW(data), PH0 = dimH(data);
   const r = cv.getBoundingClientRect(), k = window.devicePixelRatio || 1;
   const w = Math.round(r.width * k) || 300, h = Math.round(r.height * k) || 400;
   if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
@@ -465,7 +466,7 @@ function paintThumb(cv, el, data) {
   const availH = Math.max(h - infoH, h * 0.6);
   const strokes = data && data.strokes ? data.strokes.map(decode) : [];
   // what part of the page to show: the whole page, or (쓴 부분 확대) just the area with writing
-  let bx = 0, by = 0, bw = PAGE_W, bh = PAGE_H;
+  let bx = 0, by = 0, bw = PW0, bh = PH0;
   if (boardZoom && strokes.length) {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const st of strokes) if (!st.erase) for (const q of st.pts) { if (q.x < x0) x0 = q.x; if (q.x > x1) x1 = q.x; if (q.y < y0) y0 = q.y; if (q.y > y1) y1 = q.y; }
@@ -474,10 +475,10 @@ function paintThumb(cv, el, data) {
       x0 -= pad; y0 -= pad; x1 += pad; y1 += pad;
       if (x1 - x0 < minW) { const c = (x0 + x1) / 2; x0 = c - minW / 2; x1 = c + minW / 2; }
       if (y1 - y0 < minH) { y1 = y0 + minH; }
-      bx = Math.max(0, x0); by = Math.max(0, y0); bw = Math.min(PAGE_W, x1) - bx; bh = Math.min(PAGE_H, y1) - by;
+      bx = Math.max(0, x0); by = Math.max(0, y0); bw = Math.min(PW0, x1) - bx; bh = Math.min(PH0, y1) - by;
     }
   }
-  const full = Math.min(w / PAGE_W, availH / PAGE_H);
+  const full = Math.min(w / PW0, availH / PH0);
   // fill the tile across with no side margins; if the writing is then taller than the tile,
   // show the part around the newest stroke (where the student is writing now)
   let s, oy;
@@ -493,7 +494,7 @@ function paintThumb(cv, el, data) {
     }
   } else { s = full; oy = -by * s; }
   const ox = (w - bw * s) / 2 - bx * s;
-  if (!boardZoom && (w - PAGE_W * s) / 2 > 2) { g.strokeStyle = cssVar('--line'); g.lineWidth = 1; g.strokeRect(ox + 0.5, 0.5, PAGE_W * s - 1, PAGE_H * s); }
+  if (!boardZoom && (w - PW0 * s) / 2 > 2) { g.strokeStyle = cssVar('--line'); g.lineWidth = 1; g.strokeRect(ox + 0.5, 0.5, PW0 * s - 1, PH0 * s); }
   g.save(); g.beginPath(); g.rect(0, 0, w, availH + 1); g.clip();
   g.translate(ox, oy);
   for (const st of strokes) drawStroke(g, st, s);
@@ -829,7 +830,10 @@ function notePen() { if (!penSeen) { penSeen = true; lsPut('dn-pen', true); } }
 let current = null, activeId = null, dpr = 1, pendingRedraw = false;
 // Every page is the same sheet of paper, PAGE_W × PAGE_H in page units, scaled to fit the screen whole.
 // Strokes are stored in page units, so a page looks the same upright, sideways, and on the teacher's computer.
-const PAGE_W = 800, PAGE_H = 1080;
+const DEF_W = 800, DEF_H = 1080;
+// a page is upright (800 × 1080) unless it was turned sideways (가로 종이: 1080 × 800); the editor uses the open page's size
+let PAGE_W = DEF_W, PAGE_H = DEF_H;
+const dimW = p => (p && p.w) || DEF_W, dimH = p => (p && p.h) || DEF_H;
 let scale = 1, view = 1; // view = page unit → canvas pixel
 
 function clearPageSubs() { pageSubs.forEach(u => u()); pageSubs = []; }
@@ -1268,6 +1272,7 @@ function showPage(i) {
   if (panY !== 0) { panY = 0; applyView(); resetLayers(); }
   pi = Math.max(0, Math.min(i, pages.length - 1));
   const pg = pages[pi];
+  if (dimW(pg) !== PAGE_W || dimH(pg) !== PAGE_H) { PAGE_W = dimW(pg); PAGE_H = dimH(pg); zoom = 1; panX = panY = 0; resize(); }
   sheet.className = pg.paper || '';
   $('paper').textContent = PAPERS[pg.paper || ''];
   $('datestamp').textContent = fmtDate(pg.created);
@@ -1313,6 +1318,7 @@ function showPage(i) {
       base = decodeMore(base, data.strokes || []);
       if ((data.fbSeenFor || 0) !== (pg.fbSeenFor || 0)) { pg.fbSeenFor = data.fbSeenFor || 0; renderSentBar(); }
       if (data.paper !== undefined && data.paper !== pg.paper) { pg.paper = data.paper; sheet.className = pg.paper; paperKey = ''; }
+      if (data.w && (data.w !== dimW(pg) || data.h !== dimH(pg))) { pg.w = data.w; pg.h = data.h; PAGE_W = pg.w; PAGE_H = pg.h; zoom = 1; panX = panY = 0; resize(); }
       if ((data.bg || 0) !== (pg.bg || 0)) { pg.bg = data.bg || 0; pg.bgSrc = data.bgSrc || ''; paperKey = ''; ensureBg(pg); }
       safeRedraw();
     }, () => {}));
@@ -1367,12 +1373,12 @@ $('add-page').addEventListener('click', () => { if (handBlocked('새 페이지 �
 function addPageAt(at, go) {
   flushSave();
   const cur = pages[Math.min(at, pages.length) - 1] || pages[pi], book = nb, refs = R;
-  const pg = { id: newId(), n: at + 1, paper: cur.paper, created: today(), strokes: [], _dec: [], _nb: book.id };
+  const pg = { id: newId(), n: at + 1, paper: cur.paper, created: today(), strokes: [], _dec: [], _nb: book.id, w: dimW(cur), h: dimH(cur) };
   for (const p of pages.slice(at)) { p.n += 1; refs.page(book.id, p.id).update({ n: p.n }).catch(() => {}); }
   pages.splice(at, 0, pg);
   book.pages = pages.length; book.updated = today();
   // written at once (the teacher's own writing goes elsewhere, so the page itself must exist)
-  store.putPage(book.id, { id: pg.id, n: pg.n, paper: pg.paper || '', created: pg.created, strokes: [], w: PAGE_W, h: PAGE_H, bg: 0, bgSrc: '' }).catch(() => {});
+  store.putPage(book.id, { id: pg.id, n: pg.n, paper: pg.paper || '', created: pg.created, strokes: [], w: pg.w, h: pg.h, bg: 0, bgSrc: '' }).catch(() => {});
   store.touchNotebook(book).catch(() => {}); book._savedPages = pages.length;
   if (go) showPage(at);
   else {
@@ -1490,7 +1496,7 @@ function renderGrid() {
   const names = new Map(marksOf(nb).map(m => [m.pg, m.name]));
   pages.forEach((pg, i) => {
     const t = document.createElement('div'); t.className = 'pv-tile' + (i === pi ? ' here' : ''); t.dataset.i = i;
-    const cv = document.createElement('canvas'); cv.width = 180; cv.height = 240;
+    const cv = document.createElement('canvas'); cv.width = 180; cv.height = Math.round(180 * dimH(pg) / dimW(pg)); cv.style.aspectRatio = `${dimW(pg)} / ${dimH(pg)}`;
     const num = document.createElement('span'); num.className = 'num'; num.textContent = `${i + 1}쪽`;
     t.append(cv, num);
     if (names.has(pg.id)) { const r = document.createElement('span'); r.className = 'rib'; r.textContent = names.get(pg.id); t.append(r); }
@@ -1515,7 +1521,7 @@ function renderGrid() {
 }
 function paintPageThumb(cv, pg) {
   if (!pg) return;
-  const W = cv.width, H = cv.height, k = W / PAGE_W, g = cv.getContext('2d');
+  const W = cv.width, H = cv.height, k = W / dimW(pg), g = cv.getContext('2d');
   g.fillStyle = '#fffdf7'; g.fillRect(0, 0, W, H);
   const paper = () => {
     if (pg.bg) return;
@@ -1530,7 +1536,7 @@ function paintPageThumb(cv, pg) {
   g.drawImage(L, 0, 0);
   if (pg.bg) fetchBg(pg).then(got => got && loadImg(got.data)).then(img => {
     if (!img || !cv.isConnected) return;
-    const f = Math.min(PAGE_W / img.naturalWidth, PAGE_H / img.naturalHeight), dw = img.naturalWidth * f * k, dh = img.naturalHeight * f * k;
+    const f = Math.min(dimW(pg) / img.naturalWidth, dimH(pg) / img.naturalHeight), dw = img.naturalWidth * f * k, dh = img.naturalHeight * f * k;
     g.fillStyle = '#fffdf7'; g.fillRect(0, 0, W, H); g.drawImage(img, (W - dw) / 2, 0, dw, dh); g.drawImage(L, 0, 0);
   }).catch(() => {});
 }
@@ -1808,9 +1814,9 @@ function renderTrash() {
     kill.addEventListener('click', () => armThen(kill, '정말 지울까요?', () => purge([t])));
     const btns = document.createElement('div'); btns.className = 'trash-btns'; btns.append(btn, kill);
     row.append(cv, info, btns); box.append(row);
-    cv.width = 96; cv.height = Math.round(96 * PAGE_H / PAGE_W);
+    cv.width = 96; cv.height = Math.round(96 * dimH(t) / dimW(t));
     const g = cv.getContext('2d'); g.fillStyle = cssVar('--paper'); g.fillRect(0, 0, cv.width, cv.height);
-    for (const o of t.strokes || []) drawStroke(g, decode(o), cv.width / PAGE_W);
+    for (const o of t.strokes || []) drawStroke(g, decode(o), cv.width / dimW(t));
     g.globalCompositeOperation = 'source-over';
   }
 }
@@ -1980,7 +1986,7 @@ $('chat-form').addEventListener('submit', async e => {
 /* ---------- background picture or PDF ---------- */
 // Pictures are shrunk to the page and saved as JPEG (about 150–300 KB) in a separate document
 // next to the page ("<page id>-bg"), so the page itself stays small and pages without one cost nothing.
-const BG_W = 1200, BG_H = Math.round(BG_W * PAGE_H / PAGE_W), BG_MAX = 850000, PDF_MAX_PAGES = 30;
+const BG_W = 1200, BG_H = Math.round(BG_W * DEF_H / DEF_W), BG_MAX = 850000, PDF_MAX_PAGES = 30;
 const bgCache = {};
 const bgRef = pg => R.page(pg._nb || nb.id, pg.id + '-bg');
 // pictures are remembered per notebook and page, so a page never shows another notebook's picture
@@ -2029,7 +2035,8 @@ function prefetchBg(i) {
   for (const j of [i + 1, i - 1, i + 2]) { const q = pages[j]; if (q && q.bg) fetchBg(q).catch(() => {}); }
 }
 function toJpeg(src, sw, sh) {
-  const k = Math.min(BG_W / sw, BG_H / sh, 1);
+  const [bw, bh] = sw > sh ? [BG_H, BG_W] : [BG_W, BG_H];
+  const k = Math.min(bw / sw, bh / sh, 1);
   const w = Math.max(1, Math.round(sw * k)), h = Math.max(1, Math.round(sh * k));
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const g = c.getContext('2d'); g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); g.drawImage(src, 0, 0, w, h);
@@ -2069,7 +2076,7 @@ async function fileToPics(file, progress) {
       progress(`PDF ${i} / ${n}쪽 바꾸는 중…`);
       const page = await pdf.getPage(i);
       const v1 = page.getViewport({ scale: 1 });
-      const vp = page.getViewport({ scale: Math.min(BG_W / v1.width, BG_H / v1.height) });
+      const vp = page.getViewport({ scale: Math.min((v1.width > v1.height ? BG_H : BG_W) / v1.width, (v1.width > v1.height ? BG_W : BG_H) / v1.height) });
       const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
       await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
       pics.push(toJpeg(c, c.width, c.height));
@@ -2097,7 +2104,7 @@ async function setPageBg(pg, pic, refs = R) {
 }
 async function savePageNow(pg, refs = R) {
   const enc = (pg._dec || []).map(encodeCached);
-  const { id, ...b } = { id: pg.id, n: pg.n, paper: pg.paper, created: pg.created, strokes: enc, w: PAGE_W, h: PAGE_H, bg: pg.bg || 0, bgSrc: pg.bg ? (pg.bgSrc || '') : '' };
+  const { id, ...b } = { id: pg.id, n: pg.n, paper: pg.paper, created: pg.created, strokes: enc, w: dimW(pg), h: dimH(pg), bg: pg.bg || 0, bgSrc: pg.bg ? (pg.bgSrc || '') : '' };
   await refs.page(pg._nb, id).set(b);
 }
 $('bg-btn').addEventListener('click', async () => {
@@ -2129,10 +2136,13 @@ $('bg-file').addEventListener('change', async e => {
       let pg = target; target = null;
       if (!pg) {
         const last = list[list.length - 1];
-        pg = { id: newId(), n: last.n + 1, paper: '', created: today(), strokes: [], _dec: [], _nb: book.id };
+        pg = { id: newId(), n: last.n + 1, paper: '', created: today(), strokes: [], _dec: [], _nb: book.id, w: dimW(start), h: dimH(start) };
         list.push(pg);
       }
       pg._nb = book.id;
+      // the paper turns to suit the picture: a wide picture or PDF page makes a sideways page
+      // (a page that already has writing keeps its direction, so the writing stays where it was)
+      if (!(pg._dec && pg._dec.length)) { const wide = pic.w > pic.h; pg.w = wide ? DEF_H : DEF_W; pg.h = wide ? DEF_W : DEF_H; }
       await setPageBg(pg, pic, refs);
       await savePageNow(pg, refs);
       if (!first) first = pg;
@@ -2172,7 +2182,7 @@ async function renderExport(pg, book, refs) {
   }
   let pic = null;
   if (pg.bg) { try { const got = await fetchBg(pg); if (got) pic = { img: await loadImg(got.data), w: got.w, h: got.h }; } catch (e) { /* page without its picture */ } }
-  const k = EX_K, W = PAGE_W * k, H = PAGE_H * k;
+  const k = EX_K, W = dimW(pg) * k, H = dimH(pg) * k;
   const out = document.createElement('canvas'); out.width = W; out.height = H;
   const g = out.getContext('2d');
   g.fillStyle = '#fffdf7'; g.fillRect(0, 0, W, H);
@@ -2185,7 +2195,7 @@ async function renderExport(pg, book, refs) {
     for (let y = 47 * k; y < H; y += step) g.fillRect(0, Math.round(y), W, t);
     for (let x = 47 * k; x < W; x += step) g.fillRect(Math.round(x), 0, t, H);
   }
-  if (pic) { const f = Math.min(PAGE_W / pic.w, PAGE_H / pic.h), dw = pic.w * f, dh = pic.h * f; g.drawImage(pic.img, (PAGE_W - dw) / 2 * k, 0, dw * k, dh * k); }
+  if (pic) { const f = Math.min(dimW(pg) / pic.w, dimH(pg) / pic.h), dw = pic.w * f, dh = pic.h * f; g.drawImage(pic.img, (dimW(pg) - dw) / 2 * k, 0, dw * k, dh * k); }
   for (const ink of [studentInk, teacherInk]) {
     if (!ink.length) continue;
     const L = document.createElement('canvas'); L.width = W; L.height = H;
@@ -2235,9 +2245,10 @@ async function makePdf(jpegs) {
   for (let i = 0; i < n; i++) kids.push(`${3 + i * 3} 0 R`);
   obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
   obj(2, `<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${n} >>`);
-  const PW = 595.28, PH = +(PW * PAGE_H / PAGE_W).toFixed(2);
   for (let i = 0; i < n; i++) {
     const { bytes, w, h } = jpegs[i], pn = 3 + i * 3;
+    // A4: upright pages 595 wide, sideways pages 842 wide
+    const PW = w > h ? 841.89 : 595.28, PH = +(PW * h / w).toFixed(2);
     obj(pn, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PW} ${PH}] /Resources << /XObject << /Im0 ${pn + 2} 0 R >> >> /Contents ${pn + 1} 0 R >>`);
     const content = `q ${PW} 0 0 ${PH} 0 0 cm /Im0 Do Q`;
     obj(pn + 1, [`<< /Length ${content.length} >>\nstream\n`, content, '\nendstream']);
@@ -2710,7 +2721,7 @@ $('handout-form').addEventListener('submit', async e => {
         let n = old.reduce((m, p) => Math.max(m, p.n || 0), 0);
         for (let i = 0; i < pics.length; i++) {
           const id = newId();
-          await refs.page(book.id, id).set({ n: ++n, paper: '', created: now, strokes: [], w: PAGE_W, h: PAGE_H,
+          await refs.page(book.id, id).set({ n: ++n, paper: '', created: now, strokes: [], w: pics[i].w > pics[i].h ? DEF_H : DEF_W, h: pics[i].w > pics[i].h ? DEF_W : DEF_H,
             bg: at, bgSrc: `classes/${classId}/handouts/${hid}/pages/p${i}`, handout: hid });
         }
         const { id, ...body } = book;
@@ -2786,7 +2797,7 @@ function flushSave() {
     job = () => refs.fb(book.id, pg.id).set(body).then(() => { if (added) notifyStudent(st, refs, 'fb', book, pg, '', false, { fix, pen: !fix && pen }); });
   } else {
     pg.edited = Date.now(); pg.editedFor = pg.fbSeenFor || 0;
-    const body = { id: pg.id, n: pg.n, paper: pg.paper, created: pg.created, strokes: enc, w: PAGE_W, h: PAGE_H, bg: pg.bg || 0, bgSrc: pg.bg ? (pg.bgSrc || '') : '',
+    const body = { id: pg.id, n: pg.n, paper: pg.paper, created: pg.created, strokes: enc, w: dimW(pg), h: dimH(pg), bg: pg.bg || 0, bgSrc: pg.bg ? (pg.bgSrc || '') : '',
       edited: pg.edited, fbSeenAt: pg.fbSeenAt || 0, repliedAt: pg.repliedAt || 0,
       fbSeenFor: pg.fbSeenFor || 0, editedFor: pg.editedFor || 0, repliedFor: pg.repliedFor || 0 };
     if (pg.handout) body.handout = pg.handout;
@@ -3563,6 +3574,9 @@ function placeLasso() {
   lassoBox.style.left = ((b.x0 - pad) * scale) + 'px'; lassoBox.style.top = ((b.y0 - pad) * scale) + 'px';
   lassoBox.style.width = ((b.x1 - b.x0 + pad * 2) * scale) + 'px'; lassoBox.style.height = ((b.y1 - b.y0 + pad * 2) * scale) + 'px';
   lassoBox.style.borderWidth = 2 / zoom + 'px';
+  // near the top of the page the buttons go under the chosen writing, so they are not cut off
+  const below = (b.y0 - pad) * scale * zoom + panY < 50;
+  $('lasso-bar').classList.toggle('below', below);
   $('lasso-bar').style.transform = `scale(${1 / zoom})`;
 }
 function lassoClear() { lassoDraw = null; lassoSel = null; $('lasso-svg').style.display = 'none'; $('lasso-sel').hidden = true; }
@@ -3723,6 +3737,7 @@ function closeOwnBg() { $('own-bg-menu').hidden = true; $('own-bg-btn').setAttri
 function syncOwnBg() {
   const pg = pages[pi]; if (!pg) return;
   $('own-bg-menu').querySelectorAll('[data-paper]').forEach(b => b.setAttribute('aria-pressed', String(!pg.bg && (pg.paper || '') === b.dataset.paper)));
+  $('own-orient').textContent = dimW(pg) > dimH(pg) ? '세로 종이로' : '가로 종이로';
   const pic = $('own-bg-pic'); pic.dataset.armed = ''; pic.textContent = pg.bg ? '배경 빼기' : '배경 넣기'; pic.classList.remove('danger');
 }
 $('own-bg-btn').addEventListener('click', e => { e.stopPropagation(); closeOwnEx(); const open = $('own-bg-menu').hidden; if (open) syncOwnBg(); $('own-bg-menu').hidden = !open; $('own-bg-btn').setAttribute('aria-expanded', String(open)); });
@@ -3739,3 +3754,45 @@ $('own-bg-pic').addEventListener('click', () => {
   real.click(); closeOwnBg();
 });
 document.addEventListener('pointerdown', e => { if (!$('own-bg-menu').hidden && !$('own-bg').contains(e.target)) closeOwnBg(); });
+
+// turn this page sideways (가로 종이) or back upright; the writing keeps its place on the paper
+$('own-orient').addEventListener('click', () => {
+  const pg = pages[pi]; if (!pg || mode !== 'student' || !ready) return;
+  // the picture would be resized to the new paper and no longer line up with the writing on it
+  if (pg.bg) { closeOwnBg(); toast('배경이 있는 쪽은 방향을 바꿀 수 없어요. 가로 그림을 넣으면 저절로 가로 종이가 돼요'); return; }
+  const w = dimW(pg), h = dimH(pg);
+  pg.w = h; pg.h = w; PAGE_W = pg.w; PAGE_H = pg.h;
+  deselectStamp(); lassoClear();
+  zoom = 1; panX = panY = 0; resize();
+  closeOwnBg();
+  // writing that no longer fits on the paper is moved into the newly added space and left chosen,
+  // so it can be dragged where it belongs (or deleted) and fixed with ✓
+  const W = pg.w, H = pg.h, out = s => {
+    if (s.erase) return false;
+    if (s.stamp) return s.x + s.size / 2 > W || s.y + s.size / 2 > H;
+    return s.pts.some(q => q.x > W || q.y > H);
+  };
+  const hidden = strokes.filter(out);
+  if (hidden.length) {
+    lassoSel = { set: new Set(hidden) };
+    const moved = liftSelection();
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const s of moved) for (const q of s.stamp ? [{ x: s.x - s.size / 2, y: s.y - s.size / 2 }, { x: s.x + s.size / 2, y: s.y + s.size / 2 }] : s.pts) { x0 = Math.min(x0, q.x); y0 = Math.min(y0, q.y); x1 = Math.max(x1, q.x); y1 = Math.max(y1, q.y); }
+    const pad = 16, wider = W > H;
+    // the new space: on the right when the paper turned sideways, at the bottom when it turned upright
+    const ax = wider ? h : 0, ay = wider ? 0 : w;
+    // start of the new space; if the writing is wider (or taller) than it, it reaches back over the old part
+    let dx, dy;
+    if (wider) { dx = ax + pad - x0; if (x1 + dx > W - pad) dx = Math.max(pad - x0, W - pad - x1); dy = 70 - y0; } // below the date
+    else { dy = ay + pad - y0; if (y1 + dy > H - pad) dy = Math.max(pad - y0, H - pad - y1); dx = pad - x0; }
+    for (const s of moved) {
+      if (s.stamp) { s.x += dx; s.y += dy; s.pts = [{ x: s.x, y: s.y, p: 0.5 }]; }
+      else for (const q of s.pts) { q.x += dx; q.y += dy; }
+      delete s._enc;
+    }
+    setTool('lasso'); lassoSel = { set: new Set(moved) };
+    histCommit(); resetLayers(); redraw(); placeLasso();
+    toast('가려지는 글씨를 새로 생긴 자리로 옮겼어요. 끌어서 옮기고 ✓를 눌러 고정해요');
+  } else toast(pg.w > pg.h ? '이 쪽을 가로 종이로 바꿨어요' : '이 쪽을 세로 종이로 바꿨어요');
+  markDirty();
+});

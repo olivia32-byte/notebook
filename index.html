@@ -178,7 +178,7 @@ footer.pages { padding-block: 0 10px; display: flex; flex-wrap: wrap; align-item
 .pv-new:hover .sheet { background: #eaf2fb; }
 .pv-mark .go.here { box-shadow: 0 0 0 2px var(--accent); }
 .pv-grid { flex: 1; overflow: auto; padding: 14px 16px 24px; display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 14px; align-content: start; touch-action: none; }
-.pv-tile { position: relative; display: grid; gap: 4px; justify-items: center; user-select: none; -webkit-user-select: none; cursor: pointer; }
+.pv-tile { position: relative; display: grid; gap: 4px; justify-items: center; align-content: start; user-select: none; -webkit-user-select: none; cursor: pointer; }
 .pv-tile canvas { width: 100%; aspect-ratio: 3 / 4; border-radius: 6px; border: 1px solid var(--line); background: #fffdf7; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
 .pv-tile.here canvas { box-shadow: 0 0 0 3px var(--accent); }
 .pv-tile .num { font-size: 13px; font-variant-numeric: tabular-nums; }
@@ -284,6 +284,7 @@ button.danger { background: var(--danger); border-color: var(--danger); color: #
 .lasso-bar { position: absolute; left: -2px; bottom: 100%; margin-bottom: 6px; display: flex; gap: 6px; transform-origin: 0 100%; white-space: nowrap; }
 .lasso-ico { padding: 6px 10px; display: inline-grid; place-items: center; }
 #lasso-del { color: #c0392b; }
+.lasso-bar.below { bottom: auto; top: 100%; margin: 6px 0 0; transform-origin: 0 0; }
 .lasso-bar button { box-shadow: 0 1px 4px rgba(0,0,0,.25); }
 #stamp-sel .turn { position: absolute; left: 50%; top: -44px; transform: translateX(-50%); width: 30px; height: 30px; border-radius: 50%; background: #fff; color: var(--accent); border: 2px solid var(--accent); box-shadow: 0 1px 4px rgba(0,0,0,.3); display: grid; place-items: center; font-size: 18px; line-height: 1; cursor: grab; touch-action: none; }
 #stamp-sel { transform-origin: 50% 50%; }
@@ -597,7 +598,7 @@ button.danger { background: var(--danger); border-color: var(--danger); color: #
       <span id="del-page-home"><button id="del-page">이 쪽 지우기</button>
       <button id="trash-btn" hidden>지운 쪽</button></span>
       <span id="own-move" class="row" style="gap:4px" hidden><span class="small">쪽 순서</span><button id="own-move-prev">◀ 앞으로</button><button id="own-move-next">뒤로 ▶</button></span>
-      <span id="own-bg" class="own-ex" hidden><button id="own-bg-btn" aria-expanded="false">배경 ▾</button><span class="own-ex-menu" id="own-bg-menu" hidden><button data-paper="lined">줄</button><button data-paper="grid">칸</button><button data-paper="">무지</button><button id="own-bg-pic">배경 넣기</button></span></span>
+      <span id="own-bg" class="own-ex" hidden><button id="own-bg-btn" aria-expanded="false">배경 ▾</button><span class="own-ex-menu" id="own-bg-menu" hidden><button data-paper="lined">줄</button><button data-paper="grid">칸</button><button data-paper="">무지</button><button id="own-orient">가로 종이로</button><button id="own-bg-pic">배경 넣기</button></span></span>
       <span id="own-export" class="own-ex" hidden><button id="own-ex-btn" aria-expanded="false">내보내기 ▾</button><span class="own-ex-menu" id="own-ex-menu" hidden><button id="own-ex-png">이 쪽 사진</button><button id="own-ex-pdf">공책 PDF</button></span></span>
       <input type="file" id="bg-file" accept="image/*,application/pdf" hidden>
       <span class="zoom-group" role="group" aria-label="확대">
@@ -728,7 +729,7 @@ button.danger { background: var(--danger); border-color: var(--danger); color: #
 <div id="busy" hidden><div class="busy-box"><div class="spinner"></div><b id="busy-text">잠시만 기다려 주세요…</b><span class="small">끝날 때까지 공책을 넘기거나 나가지 말아 주세요.</span></div></div>
 <div id="toast" role="status" hidden></div>
 
-<script src="config.js?v=81"></script>
-<script type="module" src="app.js?v=81"></script>
+<script src="config.js?v=82"></script>
+<script type="module" src="app.js?v=82"></script>
 </body>
 </html>
